@@ -1,10 +1,12 @@
 # Realistic Fireplace
 
+**[Open the live fireplace](https://jimmystridh.github.io/realistic-fireplace/)** · Press **M** for sound and **F** for fullscreen.
+
 A wood fire that runs offline in a browser, on Android TV or on Samsung Tizen TV. Your device simulates the flames, burning logs and sound in real time. Once built, the whole player fits in a single HTML file with no video stream, audio samples or server.
 
 ![Oak Hearth running in Chrome, with flames curling around split logs above a glowing coal bed](assets/oak-hearth.jpg)
 
-## Light the fire
+## Build an offline copy
 
 Use Node.js 20 or newer with npm, and a browser with hardware acceleration, WebGL 2 and Web Audio.
 
@@ -15,7 +17,9 @@ npm ci
 npm run build
 ```
 
-Open `dist/index.html` directly in your browser. Press **M** for sound and **F** for fullscreen. The controls fade away when idle. You can copy that one file to another computer and play it offline.
+Open `dist/index.html` directly in your browser. You can copy that one file to another computer and play it offline. GitHub Pages publishes the same file on each push to `main`.
+
+## Try a fast burn
 
 For a quick look at how the wood burns, open **Firewood**, turn off **Auto refill** and select **30×**. Watch the logs char, split and settle as the fire dies down. Press **L** to add a log and rekindle the coals. The faster setting speeds up the burn while gravity and airflow keep their usual pace.
 
@@ -61,4 +65,4 @@ Both commands rebuild and bundle the same offline player. Run them from the proj
 
 Run `npm test` with Chrome installed. The suite builds the player, exercises the wood and charcoal lifecycle, and checks GPU behavior, offline playback, controls, saved settings, audio and the sleep timer.
 
-For a blind comparison, [the sofa test](scripts/sofa.html) shows 12 silent seconds of either the simulation or a local recording and reveals the source after your guess. The recording is optional and excluded from Git. See [comparison setup and measurements](docs/comparison.md) for the clip path and the FFmpeg analysis tools.
+To measure flame motion and brightness against a local recording, see [comparison setup and measurements](docs/comparison.md). The recording is optional and excluded from Git.

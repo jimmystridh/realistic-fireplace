@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090504">
+  <title>Fireplaces</title>
+  <style>/* style */</style>
+</head>
+<body>
+  <canvas aria-label="Wood fire rendered in 3D"></canvas>
+  <div id="status" role="status">Lighting the fire…</div>
+  <div id="controls">
+    <nav aria-label="Fireplace controls">
+      <button id="scene" aria-expanded="false" aria-controls="scenes">
+        <svg class="mark" viewBox="0 0 32 40" fill="currentColor"><path d="M15 1C19 14 1 16 3 28c.8 5 4 9 10 10-7-8 7-11 5-20 8 6 8 13 3 19 14-6 10-20 5-25 .4 4-.6 6-1.6 7C24 10 20 5 15 1Z"/></svg>
+        <span>Oak Hearth</span>
+        <svg class="caret" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+      </button>
+      <div id="tools">
+        <button id="play" aria-label="Pause"></button>
+        <button id="sound" aria-label="Enable sound"></button>
+        <i></i>
+        <button id="wood" aria-expanded="false" aria-controls="fuel" aria-label="Firewood"></button>
+        <button id="adjust" aria-expanded="false" aria-controls="mix" aria-label="Adjust fire and sound"></button>
+        <button id="timer" aria-expanded="false" aria-controls="sleep" aria-label="Sleep timer"></button>
+        <button id="full" aria-label="Full screen"></button>
+      </div>
+    </nav>
+    <section id="scenes" aria-label="Fireplaces" hidden>
+      <h2>Fireplaces</h2>
+      <button>Oak Hearth</button><button>Silver Birch</button>
+    </section>
+    <section id="fuel" aria-label="Firewood" hidden>
+      <h2>Firewood</h2>
+      <div id="measure"><span>Wood remaining</span><output id="percent"></output></div>
+      <div class="track"><div id="reserve"></div></div>
+      <button id="add">Add log</button>
+      <button id="auto" role="switch" aria-checked="true">Auto refill<span></span></button>
+      <div class="speed-label">Burn speed</div>
+      <div class="speeds" role="group" aria-label="Burn speed">
+        <button data-speed="1">1×</button>
+        <button data-speed="5">5×</button>
+        <button data-speed="30">30×</button>
+      </div>
+    </section>
+    <section id="mix" aria-label="Adjust fire and sound" hidden>
+      <div class="heading"><h2>Fire</h2><button id="reset">Reset</button></div>
+      <div id="fire"></div>
+      <div class="heading"><h2>Sound</h2><button id="toggle">Enable sound</button></div>
+      <div id="layers"></div>
+    </section>
+    <section id="sleep" aria-label="Sleep timer" hidden>
+      <h2>Sleep timer</h2>
+      <button data-min="0">Off</button>
+      <button data-min="15">15 minutes</button>
+      <button data-min="30">30 minutes</button>
+      <button data-min="60">1 hour</button>
+      <button data-min="120">2 hours</button>
+    </section>
+  </div>
+  <script>/* player */</script>
+</body>
+</html>

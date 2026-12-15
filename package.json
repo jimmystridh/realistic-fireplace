@@ -1,0 +1,21 @@
+{
+  "name": "fireplaces",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "npm run build && node tests/wood.js && node tests/player.js",
+    "android": "npm run build && bash scripts/android.sh",
+    "tizen": "npm run build && bash scripts/tizen.sh"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.2",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.2"
+  },
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "three": "^0.187.0"
+  }
+}

@@ -1,0 +1,6 @@
+node_modules/
+references/
+dist/
+*.keystore
+*.wgt
+*.apk

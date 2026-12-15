@@ -1,3 +1,4 @@
+import { createFronts } from './fronts.js'
 import * as T from 'three'
 import { createHearth, noiseVolume } from './hearth.js'
 import { createSparks } from './sparks.js'
@@ -5,7 +6,11 @@ import { createFluid } from './fluid.js'
 import { createStack } from './wood.js'
 import grid from './grid.glsl'
 import flame from './fire.glsl'
+import reconstruct from './reconstruct.glsl'
+import lighting from './lighting.glsl'
 import light from './light.glsl'
+import probes from './probes.glsl'
+import shadows from './shadows.glsl'
 
 export const scenes = ['Oak Hearth', 'Silver Birch']
 
@@ -16,14 +21,26 @@ void main(){
     gl_Position=vec4(position.xy,0.,1.);
 }`
 
+export function hearthCamera() {
+  const camera = new T.PerspectiveCamera(29.6, 16 / 9, 0.1, 12)
+  camera.position.set(0, 1.18, 4.4)
+  camera.lookAt(0, 1.048, 0)
+  camera.updateMatrixWorld()
+  return camera
+}
+
 export function createRenderer(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: false, antialias: false })
-  const camera = new T.PerspectiveCamera(27.2, 16 / 9, 0.1, 12)
-  camera.position.set(0, 1.35, 4.4)
-  camera.lookAt(0, 0.942, 0)
-  camera.updateMatrixWorld()
+  const camera = hearthCamera()
   const grain = noiseVolume()
-  const hearth = new T.WebGLRenderTarget(1, 1)
+  const hearth = new T.WebGLRenderTarget(1, 1, { count: 2 })
+  for (const texture of hearth.textures) {
+    texture.generateMipmaps = true
+    texture.minFilter = T.LinearMipmapLinearFilter
+  }
+  const emitters = new T.WebGLRenderTarget(3, 2, { depthBuffer: false })
+  const irradiance = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  const rays = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const fire = new T.WebGLRenderTarget(1, 1, {
     minFilter: T.LinearMipMapLinearFilter,
     generateMipmaps: true,
@@ -33,18 +50,29 @@ export function createRenderer(canvas) {
   const uniforms = {}
   for (const [key, value] of Object.entries({
     state: fluid.texture,
+    species: fluid.species,
+    exposed: null,
     lag: 0,
     bed: 1,
+    bedHeat: null,
     grain,
     hearth: hearth.texture,
+    surface: hearth.textures[1],
+    probes: emitters.texture,
+    irradiance: irradiance.texture,
+    sources: fluid.sources,
+    rays: rays.texture,
     fire: fire.texture,
     eye: camera.position,
     inverseView: new T.Matrix4(),
+    viewProjection: new T.Matrix4(),
     time: 0,
+    gasTime: 0,
     strength: 0,
     steps: 0,
     exposure: 1,
     flash: 0,
+    popPoint: new T.Vector3(),
     lod: 0,
   }))
     uniforms[key] = { value }
@@ -61,14 +89,22 @@ export function createRenderer(canvas) {
     )
   }
   const burn = pass(grid + flame),
-    composite = pass(light)
-  const sparks = createSparks(hearth.texture)
+    resolve = pass(reconstruct),
+    composite = pass(grid + lighting + light)
+  const locate = pass(grid + probes),
+    cast = pass(grid + lighting + shadows)
+  const sparks = createSparks(hearth.texture, fluid, pass)
+  let fronts
+  let flash = 0,
+    gasTime = 0
   let current = -1,
     stack,
     model,
     previousTime = 0,
-    lag = 0
-  function draw(time, settings, flash, quality, pop) {
+    lag = 0,
+    heatAge = 0,
+    burnAge = 0
+  function draw(time, settings, quality) {
     const changed = current !== settings.scene
     if (changed) {
       stack = createStack(settings.scene)
@@ -80,18 +116,37 @@ export function createRenderer(canvas) {
     const dt = time - previousTime
     previousTime = time
     const events = stack.tick(dt, settings)
-    const moved = model.update(stack)
+    const moved = model.update(stack, time)
     const strength = settings.intensity / 100
-    if (changed || moved) fluid.feed(stack)
-    if (changed) fluid.prime(time, strength)
-    lag += dt
+    if (changed || moved) fluid.feed(stack, changed, model.pieces)
+    if (changed) {
+      heatAge = burnAge = 0
+      gasTime = time + Math.random() * 64
+      fluid.prime(gasTime, strength)
+    }
+    const maxSteps = quality >= 600 ? 3 : quality >= 500 ? 2 : 1
+    const gasDelta = Math.min(dt * 2.35, maxSteps / 32)
+    gasTime += gasDelta
+    lag += gasDelta
     while (lag >= 1 / 32) {
       lag -= 1 / 32
-      fluid.advance(time - lag, strength)
+      fluid.advance(gasTime - lag, strength)
+    }
+    heatAge += dt
+    burnAge += dt * settings.speed
+    const heated = changed || moved || heatAge >= 0.12
+    if (heated) {
+      model.setScorchMap(fluid.updateScorch(heatAge, burnAge), fluid.slots)
+      heatAge = burnAge = 0
     }
     uniforms.lag.value = lag
     uniforms.bed.value = stack.bed
-    for (const event of events) sparks.burst(event.x, Math.ceil(settings.sparks * 0.29 * event.power))
+    uniforms.bedHeat.value = fluid.updateBed(dt, stack.bed, changed)
+    flash *= Math.exp(-dt * 13)
+    for (const event of events) {
+      flash = Math.max(flash, event.power * 0.26)
+      uniforms.popPoint.value.set(event.x, event.y, event.z)
+    }
     const { scene, brightness } = settings
     const w = canvas.width,
       h = canvas.height
@@ -99,12 +154,13 @@ export function createRenderer(canvas) {
     if (resized) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
-      camera.fov = 27.2 * Math.min(1, 16 / 9 / camera.aspect)
+      camera.fov = 29.6 * Math.min(1, 16 / 9 / camera.aspect)
       camera.updateProjectionMatrix()
       uniforms.inverseView.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
+      uniforms.viewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       hearth.setSize(w, h)
     }
-    if (changed || resized || moved) {
+    if (heated || resized) {
       current = scene
       renderer.setRenderTarget(hearth)
       renderer.render(model.scene, camera)
@@ -112,19 +168,51 @@ export function createRenderer(canvas) {
     const scale = Math.min(1, quality / Math.max(w, h * 1.45))
     fire.setSize(Math.round(w * scale), Math.round(h * scale))
     uniforms.time.value = time
+    uniforms.gasTime.value = gasTime
     uniforms.strength.value = strength
     uniforms.steps.value = quality >= 900 ? 52 : quality >= 600 ? 35 : 22
     uniforms.flash.value = flash
     uniforms.exposure.value = 0.35 + brightness * 0.008
     uniforms.lod.value = Math.log2(fire.height / 540)
-    renderer.setRenderTarget(fire)
+    irradiance.setSize(Math.ceil(fire.width / 3), Math.ceil(fire.height / 3))
+    renderer.setRenderTarget(emitters)
+    renderer.render(locate, camera)
+    rays.setSize(fire.width, fire.height)
+    uniforms.exposed.value = fluid.expose()
+    renderer.setRenderTarget(rays)
     renderer.render(burn, camera)
+    fronts ??= createFronts(uniforms)
+    fronts(renderer, camera, rays, model.pieces)
+    renderer.setRenderTarget(fire)
+    renderer.render(resolve, camera)
+    renderer.setRenderTarget(irradiance)
+    renderer.render(cast, camera)
     renderer.setRenderTarget(null)
     renderer.render(composite, camera)
-    if (pop && stack.bed > 0) sparks.burst(pop.x, Math.ceil(settings.sparks * 0.14 * pop.power))
-    sparks.draw(renderer, camera, time, settings, stack.bed)
+    sparks.draw(renderer, camera, dt, settings, stack, events, changed, gasDelta)
     return { events, bed: stack.bed, canAdd: stack.canAdd(), fuel: stack.fuel() }
   }
   draw.add = () => stack.add()
+  // Sample the six light probes for sound without stalling the animation.
+  const samples = new Uint8Array(24)
+  let reading = false
+  draw.samplePlume = async () => {
+    if (reading) return
+    reading = true
+    const source = stack
+    try {
+      await renderer.readRenderTargetPixelsAsync(emitters, 0, 0, 3, 2, samples)
+      if (source !== stack) return
+      let heat = 0
+      for (let i = 0; i < samples.length; i += 4) {
+        const height = samples[i + 1] / 255
+        const energy = samples[i + 3] / 255
+        heat += height * energy
+      }
+      return heat
+    } finally {
+      reading = false
+    }
+  }
   return draw
 }

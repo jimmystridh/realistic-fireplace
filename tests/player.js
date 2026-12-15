@@ -101,14 +101,28 @@ try {
     write: false,
     bundle: true,
   })
-  await page.addScriptTag({ content: bundle.outputFiles[0].text })
-  for (const name of ['rumble', 'crackle', 'pops', 'silent']) {
+  await page.addScriptTag({
+    content: `
+    let audioSeed
+    const originalRandom = Math.random
+    Math.random = () => (audioSeed = (Math.imul(audioSeed, 1664525) + 1013904223) >>> 0) / 4294967296
+    ${bundle.outputFiles[0].text}
+    Math.random = originalRandom
+  `,
+  })
+  let lowDraft
+  for (const name of ['lowDraft', 'rumble', 'crackle', 'pops', 'silent']) {
     const stats = await page.evaluate(async (name) => {
+      audioSeed = 31
       const ctx = new OfflineAudioContext(2, 96000, 48000)
       const audio = engine.mixer(ctx)
-      const settings = { intensity: 73, volume: 100, rumble: 0, crackle: 0, pops: 0, [name]: 100 }
+      const channel = name === 'lowDraft' ? 'rumble' : name
+      const settings = { intensity: 73, volume: 100, rumble: 0, crackle: 0, pops: 0, [channel]: 100 }
       audio.update(settings)
+      audio.plume(name === 'lowDraft' ? 0 : 0.5)
       audio.schedule(settings, 2)
+      audio.impact({ type: 'snap', x: 0.51, power: 0.78, water: 0.29 }, 0.44)
+      audio.impact({ type: 'break', x: -0.56, power: 0.71 }, 1.04)
       const data = await ctx.startRendering()
       let peak = 0,
         difference = 0
@@ -120,6 +134,8 @@ try {
       }
       return { peak, difference }
     }, name)
+    if (name === 'lowDraft') lowDraft = stats.peak
+    if (name === 'rumble') assert(stats.peak > lowDraft * 2, 'a stronger plume should raise the roar')
     if (name === 'silent') assert.equal(stats.peak, 0)
     else
       assert(
@@ -128,6 +144,24 @@ try {
       )
   }
   console.log('Independent stereo layers and silent mix passed')
+  await key('Space')
+  const scorch = await build({
+    entryPoints: ['tests/scorch.js'],
+    format: 'iife',
+    globalName: 'thermalTest',
+    loader: { '.glsl': 'text' },
+    write: false,
+    bundle: true,
+  })
+  await page.addScriptTag({ content: scorch.outputFiles[0].text })
+  const result = await page.evaluate(() => thermalTest.checkScorch())
+  assert(
+    result.charred > 0 && result.ash > 0 && result.lost === 0 && result.sameSlot && result.fresh,
+    JSON.stringify(result),
+  )
+  console.log(
+    'GPU expansion, updraft, vapor, exposure, flame deflection and occlusion, grain, cracks, scorching, erosion, ash and fracture continuity passed',
+  )
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

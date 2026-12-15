@@ -1,39 +1,64 @@
-<img src="assets/fire.svg" width="64" height="64" alt="">
+# Realistic Fireplace
 
-# Fireplaces
+A wood fire that runs offline in a browser, on Android TV or on Samsung Tizen TV. Your device simulates the flames, burning logs and sound in real time. Once built, the whole player fits in a single HTML file with no video stream, audio samples or server.
 
-An offline fireplace for the web, Android TV and Samsung Tizen TV. The self-contained HTML player needs WebGL 2 and Web Audio. No media files, services or network connection are required during playback.
+![Oak Hearth running in Chrome, with flames curling around split logs above a glowing coal bed](assets/oak-hearth.jpg)
 
-## Play
+## Light the fire
 
-Run `npm ci` and `npm run build`, then open `dist/index.html` in a browser with hardware acceleration. Playback starts muted. Click the speaker or press **M** for sound. The controls fade away when idle.
+Use Node.js 20 or newer with npm, and a browser with hardware acceleration, WebGL 2 and Web Audio.
 
-- Select **Oak Hearth** or **Silver Birch** to start a new stack. Changing scenes resets the fire.
-- Open **Firewood** to add a log, toggle automatic refilling or change burn speed. At 30×, the initial logs should start breaking up within seconds. Gravity and airflow stay at normal speed. When auto refill is off, the fire dies back to coals and goes dark. Adding a log rekindles it.
-- Open the sliders for flame intensity, brightness, sparks, volume, low roar, crackle and wood pops. The sleep timer pauses playback and fades to black.
-- Use the arrow keys or a remote to navigate. Enter selects, left and right change a slider, and Back closes a panel. **L** adds a log, **Space** pauses or resumes, and **F** toggles fullscreen on supported browsers.
-- The player saves preferences locally. It starts a fresh fire at launch.
+```sh
+git clone https://github.com/jimmystridh/realistic-fireplace.git
+cd realistic-fireplace
+npm ci
+npm run build
+```
 
-## Simulation
+Open `dist/index.html` directly in your browser. Press **M** for sound and **F** for fullscreen. The controls fade away when idle. You can copy that one file to another computer and play it offline.
 
-Three.js renders procedural geometry for the wood, grate, coal bed and firebox. A GPU fluid solver steps an 80 × 64 × 36 grid at 32 Hz. Moving wood blocks the flow and provides heat. Semi-Lagrangian transport, a temperature correction pass, buoyancy, cooling and iterative pressure projection drive the plume. A depth-limited volume ray march adds small turbulent details and integrates light through the gas. Output resolution and ray samples adapt to frame time.
+For a quick look at how the wood burns, open **Firewood**, turn off **Auto refill** and select **30×**. Watch the logs char, split and settle as the fire dies down. Press **L** to add a log and rekindle the coals. The faster setting speeds up the burn while gravity and airflow keep their usual pace.
 
-Cannon handles the stack at 90 Hz with gravity, contact forces and friction. The fuel model reduces mass and collision radii, darkens fresh wood and splits weakened pieces into independently moving bodies. Heat transfer, burn rates and fracture thresholds are approximations for visual use. The solver does not predict chemical combustion or material stress.
+## Settle in
 
-Web Audio synthesizes overlapping noise beds, clusters of short resonances, wood impacts and stereo reflections. The same pop events trigger sparks and light pulses. The reference excerpts are excluded from all builds.
+- **Oak Hearth** and **Silver Birch** each start a fresh stack. The player remembers your settings between sessions.
+- **Firewood** shows how much wood remains. Add logs yourself or let the tongs replenish the fire automatically.
+- **Adjust fire and sound** controls flame intensity, brightness and sparks. Mix the low roar, crackle and wood pops independently.
+- **Sleep timer** fades to black and pauses the fire after 15, 30, 60 or 120 minutes.
 
-## Build and test
-
-| Command | Result |
+| Action | Keyboard or remote |
 | --- | --- |
-| `npm test` | Runs stack lifecycle tests and offline Chrome checks for rendering, controls, persistence, the timer and audio. Requires Chrome. |
-| `npm run android` | Produces a locally signed `dist/fireplaces-debug.apk` for the TV launcher. Requires JDK 21, the Android 35 platform and Android build tools 36.0.0. Set `ANDROID_HOME` and optionally `BUILD_TOOLS` for a different installation. |
-| `npm run tizen` | Stages a Samsung TV web project in `dist/tizen/` and checks the unsigned archive `dist/fireplaces-unsigned.wgt`. Requires zip and unzip. |
+| Navigate and select | Arrow keys and Enter |
+| Adjust a slider | Left and right |
+| Close a panel | Back, Escape or Backspace |
+| Pause or resume | Space or Play/Pause |
+| Toggle sound | M |
+| Add a log | L |
+| Toggle fullscreen | F, where supported |
 
-The Android wrapper reads the bundled HTML through a local WebView request handler and requests no internet permission. The debug signing key stays under `dist/`. Use an up-to-date WebView with WebGL 2 support.
+## What changes as the fire burns
 
-The Tizen project targets Samsung TV profile 7.0 or later. Package the staged directory with a Samsung TV certificate profile for installation. The unsigned archive cannot be installed directly. Actual performance depends on the TV GPU and browser.
+In **v2**, each log has its own grain, moisture, fuel and heat history. Cracks widen as the surface chars. When a weak section breaks, the pieces keep their grain and glowing seams. Moving wood redirects the air, and small flames curl around fresh cuts.
 
-## References
+Three.js renders the hearth and a GPU fluid simulation drives the plume. Cannon handles collisions and settling. A snap in hot wood triggers a burst of sparks, a flash and a stereo pop at the same spot. Web Audio generates the sound as the fire changes.
 
-The local study clips cover 02:10–02:40 of [the original hearth](https://www.youtube.com/watch?v=eyU3bRy2x44) and [the wider brick fireplace](https://www.youtube.com/watch?v=eXtaM4QM4hk). They are stored under the ignored `references/` directory.
+The wood and hearth can render at up to 4K. The player adjusts flame resolution separately to suit the GPU. See [how the simulation works](docs/simulation.md) for the physics, shaders and visual approximations.
+
+## Build for TV
+
+Both commands rebuild and bundle the same offline player. Run them from the project root after `npm ci`.
+
+| Target | Command | Output |
+| --- | --- | --- |
+| Android TV | `npm run android` | `dist/fireplaces-debug.apk` |
+| Samsung Tizen TV | `npm run tizen` | `dist/tizen/` and `dist/fireplaces-unsigned.wgt` |
+
+**Android TV** requires JDK 21, the Android 35 SDK platform and Build Tools 36.0.0. Set `ANDROID_HOME` to your SDK directory and optionally override `BUILD_TOOLS`. The build creates a local debug signing key under `dist/`. The app uses a WebGL 2 capable WebView and requests no internet permission.
+
+**Samsung Tizen TV** targets the Samsung TV profile 7.0 or later. The build uses `zip` and `unzip`. To install on a TV, package the staged `dist/tizen/` directory with a Samsung TV certificate profile. The unsigned archive cannot be installed directly.
+
+## Test and compare
+
+Run `npm test` with Chrome installed. The suite builds the player, exercises the wood and charcoal lifecycle, and checks GPU behavior, offline playback, controls, saved settings, audio and the sleep timer.
+
+For a blind comparison, [the sofa test](scripts/sofa.html) shows 12 silent seconds of either the simulation or a local recording and reveals the source after your guess. The recording is optional and excluded from Git. See [comparison setup and measurements](docs/comparison.md) for the clip path and the FFmpeg analysis tools.

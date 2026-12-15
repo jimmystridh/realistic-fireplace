@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.js",
+    "compare": "npm run build && node scripts/compare.js",
     "test": "npm run build && node tests/wood.js && node tests/player.js",
     "android": "npm run build && bash scripts/android.sh",
     "tizen": "npm run build && bash scripts/tizen.sh"

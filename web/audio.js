@@ -59,10 +59,10 @@ function reflections(ctx) {
     for (let i = 0; i < samples.length; i++) {
       const t = i / ctx.sampleRate
       diffuse += 0.32 * (bipolar() - diffuse)
-      if (t > 0.012) samples[i] = 0.024 * diffuse * Math.exp(-t * 14)
+      if (t > 0.012) samples[i] = 0.016 * diffuse * Math.exp(-t * 14)
     }
     for (const t of [0.0032, 0.0057, 0.0103, 0.0168, 0.022, 0.031, 0.045])
-      samples[Math.floor((t + rand() * 0.0012) * ctx.sampleRate)] = bipolar() * 0.28 * Math.exp(-t * 32)
+      samples[Math.floor((t + rand() * 0.0012) * ctx.sampleRate)] = bipolar() * 0.19 * Math.exp(-t * 32)
   }
   return ir
 }
@@ -79,48 +79,67 @@ export function mixer(ctx) {
   limiter.ratio.value = 8
   limiter.attack.value = 0.002
   limiter.release.value = 0.13
-  output.connect(limiter).connect(ctx.destination)
+  const rolloff = ctx.createBiquadFilter()
+  rolloff.type = 'lowpass'
+  rolloff.frequency.value = Math.min(ctx.sampleRate * 0.41, 12300)
+  rolloff.Q.value = -2
+  output.connect(rolloff).connect(limiter).connect(ctx.destination)
   const activityGain = ctx.createGain()
   activityGain.connect(output)
   activityGain.connect(room)
   const channels = {}
+  const draftGain = ctx.createGain()
   for (const name of ['rumble', 'crackle', 'pops']) {
     const channel = ctx.createGain()
     channel.connect(activityGain)
     channels[name] = channel
   }
+  draftGain.connect(channels.rumble)
   const bank = [
     Array.from({ length: 44 }, () => brokenWood(ctx, false)),
     Array.from({ length: 26 }, () => brokenWood(ctx, true)),
   ]
   let bedTime = ctx.currentTime,
-    nextTick = bedTime + 0.02,
-    nextSnap = bedTime + 0.48
+    nextTick = bedTime + 0.02
   let activity = 1,
-    popQueue = [],
     initialized = false
   function bed(time) {
     const rate = ctx.sampleRate
     const buffer = ctx.createBuffer(2, rate * 3, rate)
-    for (let c = 0; c < 2; c++) {
-      const data = buffer.getChannelData(c)
-      let slow = 0,
-        body = 0,
-        air = 0,
-        draft = 0
-      for (let i = 0; i < data.length; i++) {
-        const white = bipolar()
-        slow += 0.002 * (white - slow)
-        body += 0.014 * (white - body)
-        air += 0.39 * (white - air)
-        draft += 0.00036 * (bipolar() - draft)
-        const envelope = Math.sin((Math.PI * i) / data.length)
-        data[i] = envelope * ((body - slow) * 0.157 * (1 + draft * 19) + air * 0.0025)
-      }
+    const left = buffer.getChannelData(0),
+      right = buffer.getChannelData(1)
+    const pole = (hz) => 1 - Math.exp((-2 * Math.PI * hz) / rate)
+    const low = pole(22),
+      middle = pole(77),
+      upper = pole(139),
+      flutter = pole(2.4)
+    let slow = 0,
+      body = 0,
+      draft = 0,
+      air = 0,
+      leftAir = 0,
+      rightAir = 0,
+      roar = 0
+    const scale = Math.sqrt(rate / 48000)
+    for (let i = 0; i < left.length; i++) {
+      const white = bipolar()
+      slow += low * (white - slow)
+      body += middle * (white - body)
+      roar += upper * (body - slow - roar)
+      draft += flutter * (bipolar() - draft)
+      air += 0.65 * (white - air)
+      const wind = scale * draft
+      const rumble = roar * 0.147 * Math.max(0.2, 1 + wind * 37)
+      const hiss = air * 0.00095
+      leftAir += middle * (bipolar() - leftAir)
+      rightAir += middle * (bipolar() - rightAir)
+      const fade = scale * Math.sin((Math.PI * i) / left.length)
+      left[i] = fade * (rumble + hiss + 0.013 * leftAir)
+      right[i] = fade * (rumble + hiss + 0.013 * rightAir)
     }
     const source = ctx.createBufferSource()
     source.buffer = buffer
-    source.connect(channels.rumble)
+    source.connect(draftGain)
     source.start(time)
   }
   function snap(time, big, x, level) {
@@ -131,7 +150,7 @@ export function mixer(ctx) {
     source.buffer = buffers[Math.floor(rand() * buffers.length)]
     source.playbackRate.value = 0.68 + rand() * 0.56
     gain.gain.value = level
-    pan.pan.value = x * 0.77
+    pan.pan.value = Math.max(-1, Math.min(1, x * 0.43))
     source
       .connect(gain)
       .connect(pan)
@@ -156,7 +175,6 @@ export function mixer(ctx) {
     const now = ctx.currentTime
     bedTime = Math.max(bedTime, now)
     nextTick = Math.max(nextTick, now)
-    nextSnap = Math.max(nextSnap, now)
     while (bedTime < until) {
       bed(bedTime)
       bedTime += 1.5
@@ -164,22 +182,9 @@ export function mixer(ctx) {
     const rate = (0.42 + settings.intensity * 0.009) * (settings.scene ? 1.26 : 1)
     while (nextTick < until) {
       if (rand() < 0.06) activity = 0.17 + rand() * 1.82
-      snap(nextTick, false, bipolar(), 0.004 + rand() ** 5 * 0.125)
-      nextTick += 0.004 - Math.log(1 - rand()) / (rate * activity * 39)
+      snap(nextTick, false, bipolar(), 0.0016 + rand() ** 6 * 0.096)
+      nextTick += 0.004 - Math.log(1 - rand()) / (rate * activity * 31)
     }
-    while (nextSnap < until) {
-      const x = bipolar() * 0.84
-      const power = 0.17 + rand() ** 2 * 0.83
-      snap(nextSnap, true, x, power * 0.85)
-      if (rand() < 0.57) snap(nextSnap + 0.046 + rand() * 0.24, true, x, 0.16 * power)
-      popQueue.push({ time: nextSnap, x, power })
-      nextSnap += 0.24 - (Math.log(1 - rand()) * 1.74) / rate
-    }
-  }
-  function pop() {
-    let event
-    while (popQueue.length && popQueue[0].time <= ctx.currentTime) event = popQueue.shift()
-    return event
   }
   let previousPower = -1
   function firePower(bed, fuel) {
@@ -189,8 +194,15 @@ export function mixer(ctx) {
     previousPower = value
     activityGain.gain.setTargetAtTime(value, ctx.currentTime, 0.25)
   }
-  function impact({ x, power }) {
-    const now = ctx.currentTime
+  function impact({ x, power, type, water = 0 }, now = ctx.currentTime) {
+    if (type === 'snap') {
+      snap(now, true, x, power * 0.85)
+      if (rand() < 0.57 + water) snap(now + 0.046 + rand() * 0.24, true, x, 0.16 * power)
+      for (let i = 0; i < water * 40; i++)
+        snap(now + rand() ** 2 * 0.38, false, x, 0.01 + rand() * 0.048)
+      return
+    }
+    if (type === 'break') snap(now, true, x, 0.52 * power)
     const body = ctx.createBufferSource()
     const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.32), ctx.sampleRate)
     const data = buffer.getChannelData(0)
@@ -205,10 +217,15 @@ export function mixer(ctx) {
         (0.44 * low + 0.09 * Math.sin(t * frequency * 6.28) + 0.068 * Math.sin(t * frequency * 9.1))
     }
     body.buffer = buffer
-    body.connect(channels.pops)
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = Math.max(-1, Math.min(1, x * 0.63))
+    body.connect(pan).connect(channels.pops)
     body.start(now)
     for (let i = 0; i < 9; i++)
       snap(now + rand() ** 2 * 0.37, i < 2, Math.max(-1, Math.min(1, x)), rand() * 0.21 * power)
   }
-  return { update, schedule, pop, impact, firePower }
+  function plume(heat = 0.364) {
+    draftGain.gain.setTargetAtTime(Math.min(1.6, 0.12 + 2.42 * heat), ctx.currentTime, 0.098)
+  }
+  return { update, schedule, impact, firePower, plume }
 }

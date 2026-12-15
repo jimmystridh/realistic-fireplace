@@ -49,34 +49,43 @@ let reserve = -1
 let ctx,
   mix,
   paused = false,
+  cold = false,
   muted = true,
   dirty = true,
   sleepAt = 0
 let draw,
   time = 1.86,
-  flash = 0,
   quality = 768,
+  woodWidth = 1920,
+  maxWoodWidth = 3840,
+  resizePending = false,
   last = 0,
   frames = 0,
   baseline = 0
 function resize() {
-  const scale = Math.min(devicePixelRatio, 1920 / innerWidth, 1440 / innerHeight)
+  const scale = Math.min(
+    devicePixelRatio,
+    woodWidth / innerWidth,
+    Math.max(1440, (woodWidth * 9) / 16) / innerHeight,
+  )
   canvas.width = Math.round(innerWidth * scale)
   canvas.height = Math.round(innerHeight * scale)
   dirty = true
+  resizePending = false
 }
 resize()
 addEventListener('resize', resize)
 canvas.addEventListener('webglcontextrestored', () => location.reload())
 
 function animate(now) {
-  if (!paused || dirty) {
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+  if (resizePending) resize()
+  if ((!paused && !cold) || dirty) {
+    const dt = last ? Math.max(0, Math.min(0.1, (now - last) / 1000)) : 0
     if (!paused) time += dt
     last = now
-    const pop = !paused && !muted ? mix?.pop() : null
-    flash = pop?.power * 0.28 || flash * Math.exp(-dt * 12)
-    const state = draw(time, settings, flash, quality, pop)
+    const state = draw(time, settings, quality)
+    cold = !state.bed && !state.fuel
+    if (cold) last = 0
     const percent = Math.min(100, Math.ceil((100 * state.fuel) / grateCapacity))
     if (percent !== reserve) {
       reserve = percent
@@ -99,8 +108,19 @@ function animate(now) {
       dirty = false
     } else if (++frames === 40) {
       const fps = 40000 / (now - baseline)
-      if (fps < 26) quality = Math.max(384, quality - 192)
-      if (fps > 48) quality = Math.min(1152, quality + 192)
+      const previousWidth = woodWidth
+      if (fps < 26) {
+        if (woodWidth > 1920) {
+          woodWidth = woodWidth === 3840 ? 2560 : 1920
+          maxWoodWidth = woodWidth
+        } else quality = Math.max(384, quality - 192)
+      }
+      if (fps > 48) {
+        quality = Math.min(1152, quality + 192)
+        if (innerWidth * devicePixelRatio > woodWidth)
+          woodWidth = Math.min(maxWoodWidth, quality >= 1152 ? 3840 : 2560)
+      }
+      resizePending = previousWidth !== woodWidth
       frames = 0
       baseline = now
     }
@@ -128,7 +148,7 @@ function audioState() {
   }
   ctx.resume()
   mix.update(settings)
-  mix.schedule(settings)
+  if (!cold) mix.schedule(settings)
 }
 function toggleSound() {
   muted = !muted
@@ -148,8 +168,21 @@ document.addEventListener('visibilitychange', () => {
   audioState()
 })
 document.addEventListener('focusin', reveal)
+let samplePlume = true
 setInterval(() => {
-  if (ctx?.state === 'running' && !paused && !muted) mix.schedule(settings)
+  if (ctx?.state === 'running' && !paused && !muted && !cold) {
+    mix.schedule(settings)
+    if (samplePlume)
+      draw
+        ?.samplePlume()
+        .then((heat) => {
+          if (heat !== undefined) mix.plume(heat)
+        })
+        .catch(() => {
+          samplePlume = false
+          mix.plume()
+        })
+  }
   if (sleepAt) {
     const remaining = Math.ceil((sleepAt - Date.now()) / 60000)
     $('timer').setAttribute('aria-label', 'Sleep timer · ' + remaining + ' min')
@@ -209,6 +242,7 @@ for (const [key, text] of Object.entries({
 }
 function addLog() {
   if (!draw?.add()) return
+  dirty = true
   if (paused) togglePlay()
   closePanel()
 }

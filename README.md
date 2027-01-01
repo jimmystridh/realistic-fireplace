@@ -23,7 +23,9 @@ Open `dist/index.html` directly in your browser. You can copy that one file to a
 
 [Open Glödbädd](https://jimmystridh.github.io/realistic-fireplace/#glodbadd) for a view of glowing charcoal inside a soot-darkened firebox. The coals stay in place as pockets of heat brighten and fade under the ash. The bed stays warm indefinitely.
 
-Use the wind button or press **L** to fan the coals. Adjust **Draft** to change how much air reaches the bed between gusts. Switch back to **Oak Hearth** or **Silver Birch** for a wood fire.
+Open **Firewood → Add log** or press **A** to lay a single split log on the embers. It dries and heats before the first flames appear. Check **Firewood** for its current stage and remaining fuel. When the log burns away, the bed stays hot for the next one. Glödbädd always refills manually.
+
+Use the wind button or press **L** to fan the coals. A gust can help the wood catch sooner and brighten the flames once it’s burning. Adjust **Draft** to change the airflow between gusts.
 
 ## Try a fast burn
 
@@ -44,6 +46,7 @@ For a quick look at how the wood burns, open **Firewood**, turn off **Auto refil
 | Pause or resume | Space or Play/Pause |
 | Toggle sound | M |
 | Add a log or fan the coals in Glödbädd | L |
+| Add a log in Glödbädd | A |
 | Toggle fullscreen | F, where supported |
 
 ## What changes as the fire burns

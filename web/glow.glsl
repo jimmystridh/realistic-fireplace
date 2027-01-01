@@ -17,13 +17,6 @@ void main(){
     }
     gl_FragColor=vec4(color,1.);
 #else
-    float level=log2(float(textureSize(lit,0).y)/720.);
-    vec3 c=textureLod(lit,screen,.55+level).rgb;
-    vec3 aura=textureLod(lit,screen,3.8+level).rgb;
-    vec3 haze=textureLod(lit,screen,6.1+level).rgb;
-    vec2 uv=screen*2.-1.;
-    c+=aura*vec3(.17,.22,.24)+haze*vec3(.115,.098,.127);
-    c=mix(c,1.-.24*exp(-max(c-.76,0.)/.24),step(.76,c));
-    gl_FragColor=vec4(c*exposure*(1.-.23*dot(uv,uv)),1.);
+    gl_FragColor=vec4(emberColor(lit,screen)*exposure,1.);
 #endif
 }

@@ -1,5 +1,7 @@
 uniform sampler2D state, species, surface, irradiance, bedHeat;
 uniform vec3 popPoint;
+uniform bool onCoals;
+uniform sampler2D charcoalView;
 uniform highp sampler3D grain;
 uniform float time, flash, exposure, bed;
 
@@ -45,6 +47,13 @@ void main() {
     vec2 offset=shimmer*.003*smoothstep(.03,.5,halo.r)*smoothstep(.54,.77,p.y);
     vec2 uv=p+offset;
     vec4 wood=textureLod(hearth,uv,0.);
+    if(onCoals && all(equal(wood.rgb,vec3(0.)))){
+        vec3 base=emberColor(charcoalView,uv);
+        vec3 firelight=hot*vec3(2.01,2.01,1.16)+glow*vec3(.095,.023,.019)+halo*vec3(.092,.029,.022);
+        base+=sqrt(halo.r)*vec3(.17,.067,.028);
+        gl_FragColor=vec4(sqrt(base*base+(1.-exp(-firelight*2.))*(1.-base*base))*exposure,1.);
+        return;
+    }
     float resolution=log2(float(textureSize(surface,0).y)/540.);
     vec4 material=textureLod(surface,uv,.09+resolution*.23);
     vec2 warm=textureLod(surface,uv,3.+resolution).zw;
@@ -73,6 +82,11 @@ void main() {
     float bounce=.155+.24*firelight+.041*length(lights)+flash*exp(-2.7*length(point-popPoint));
     vec3 incoming=max(0.,dot(lights,normal))*vec3(.51,.36,.19)
         +under*vec3(.64,.257,.078)*breath*mix(.43,1.,incident.a)+bounce*vec3(1.,.866,.824);
+    if(onCoals){
+        vec3 bank=textureLod(charcoalView,uv-vec2(0.,.045),4.).rgb;
+        float contact=exp(-6.*max(0.,point.y-.19));
+        incoming+=contact*(.48+max(0.,-normal.y))*bank*vec3(3.9,2.52,1.24);
+    }
     float sideGlow=max(0.,dot(normal,normalize(embers)));
     incoming+=emberLight*vec3(3.76,1.93,.89)*(.085+sideGlow);
     float firepit=1.-smoothstep(.19,.35,point.y);

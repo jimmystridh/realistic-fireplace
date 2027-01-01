@@ -79,7 +79,7 @@ try {
   await el('#scene').click()
   await el('#scenes button').last().click()
   assert.equal(await el('#scene span').innerText(), 'Glödbädd')
-  assert((await el('#fan').isVisible()) && (await el('#wood').isHidden()))
+  assert((await el('#fan').isVisible()) && (await el('#wood').isVisible()))
   await el('#adjust').click()
   const draft = el('input[name=draft]')
   assert((await draft.isVisible()) && (await el('input[name=intensity]').isHidden()))
@@ -92,7 +92,9 @@ try {
   await key('Space')
   const resting = await frame()
   // Keep the firebox in frame on a 16:9 screen, clear of the controls below.
-  let inside = 0, outside = 0, above = 0
+  let inside = 0,
+    outside = 0,
+    above = 0
   for (let y = 110; y < 425; y++) {
     for (let x = 0; x < 960; x++) {
       if (resting[(y * 960 + x) * 4] < 110) continue
@@ -111,6 +113,23 @@ try {
   let brightened = 0
   for (let i = 0; i < glowing.length; i += 4) if (glowing[i] - resting[i] > 30) brightened++
   assert(brightened > 1000, 'expected a wave of glowing coals after fanning')
+  await el('#wood').click()
+  assert(await el('#auto').isHidden())
+  await el('[data-speed="30"]').click()
+  await el('#add').click()
+  await page.waitForFunction(() => document.querySelector('#percent').textContent === '100%')
+  assert.equal(await el('#add').getAttribute('aria-disabled'), 'true')
+  await el('#fan').click()
+  await page.waitForFunction(() => document.querySelector('#add').textContent === 'Burning')
+  await page.waitForFunction(() => parseInt(document.querySelector('#percent').textContent) < 99)
+  let flamePixels = 0
+  for (let retry = 0; retry < 8 && flamePixels < 80; retry++) {
+    const burning = await frame()
+    flamePixels = 0
+    for (let i = 0; i < 960 * 217 * 4; i += 4)
+      if (burning[i] > 210 && burning[i + 1] > 85) flamePixels++
+  }
+  assert(flamePixels >= 80, 'expected flames above the new log')
   await el('#scene').click()
   await el('#scenes button').first().click()
   assert((await el('#wood').isVisible()) && (await el('#fan').isHidden()))

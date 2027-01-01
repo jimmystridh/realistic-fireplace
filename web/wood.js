@@ -9,7 +9,8 @@ const outer = 1.045
 const start = Math.acos(cutDepth / outer)
 const stop = Math.acos(secondDepth / outer)
 const outline = [-splitAngle + stop, -start]
-for (let i = 0; i <= 6; i++) outline.push(start + ((2 * Math.PI - splitAngle - stop - start) * i) / 6)
+for (let i = 0; i <= 6; i++)
+  outline.push(start + ((2 * Math.PI - splitAngle - stop - start) * i) / 6)
 
 function hull(angle, left, right, half) {
   const vertices = [],
@@ -32,7 +33,7 @@ const along = new Vec3(1, 0, 0)
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 export const MAX_PIECES = 12
 
-export function createStack(scene, random = Math.random) {
+export function createStack(scene, random = Math.random, embers = null) {
   const world = new World({ gravity: new Vec3(0, -9.81, 0), allowSleep: true })
   world.defaultContactMaterial.friction = 0.83
   world.defaultContactMaterial.restitution = 0.075
@@ -83,6 +84,7 @@ export function createStack(scene, random = Math.random) {
         return {
           fuel: remaining + (1 - remaining) * (0.32 * (grain - 0.5)),
           temperature: remaining < 1 ? 0.96 : 0.045,
+          flame: embers ? 0 : undefined,
           water: remaining < 1 ? 0.03 : 0.43 + 0.34 * grain,
           grain,
         }
@@ -134,7 +136,16 @@ export function createStack(scene, random = Math.random) {
       const axis = body.quaternion.vmult(along)
       const pos = body.position.vadd(axis.scale(shift))
       const sections = sign < 0 ? log.zones.slice(0, cut) : log.zones.slice(cut)
-      const half = place(len, radius, remaining, pos, body.quaternion, log, log.offset + shift, sections)
+      const half = place(
+        len,
+        radius,
+        remaining,
+        pos,
+        body.quaternion,
+        log,
+        log.offset + shift,
+        sections,
+      )
       body.getVelocityAtWorldPoint(pos, half.body.velocity)
       half.body.velocity.addScaledVector(sign * 0.064, axis, half.body.velocity)
       half.body.velocity.y += random() * 0.11
@@ -145,17 +156,19 @@ export function createStack(scene, random = Math.random) {
     }
   }
   const rotation = (slope, yaw) => new Quaternion().setFromEuler(0, yaw, slope)
-  place(2.28, 0.212, 0.77, new Vec3(0, 0.46, -0.291), rotation(0.01, 0.023))
-  place(1.01, 0.19, 0.7, new Vec3(-0.766, 0.48, 0.369), rotation(0.05, 0.28))
-  place(1.285, 0.156, 0.62, new Vec3(0.671, 0.47, 0.398), rotation(-0.074, -0.265))
-  place(
-    scene ? 1.98 : 2.06,
-    0.214,
-    0.84,
-    new Vec3(-0.092, 0.91, 0.06),
-    rotation(-0.1, scene ? -0.14 : -0.154),
-  )
-  for (let i = 0; i < 118; i++) world.step(1 / 90)
+  if (!embers) {
+    place(2.28, 0.212, 0.77, new Vec3(0, 0.46, -0.291), rotation(0.01, 0.023))
+    place(1.01, 0.19, 0.7, new Vec3(-0.766, 0.48, 0.369), rotation(0.05, 0.28))
+    place(1.285, 0.156, 0.62, new Vec3(0.671, 0.47, 0.398), rotation(-0.074, -0.265))
+    place(
+      scene ? 1.98 : 2.06,
+      0.214,
+      0.84,
+      new Vec3(-0.092, 0.91, 0.06),
+      rotation(-0.1, scene ? -0.14 : -0.154),
+    )
+    for (let i = 0; i < 118; i++) world.step(1 / 90)
+  }
   function fuel() {
     let total = 0
     for (const log of logs) total += log.remaining * log.length * log.radius ** 2
@@ -163,6 +176,7 @@ export function createStack(scene, random = Math.random) {
   }
   function canAdd() {
     return (
+      (!embers || !logs.size) &&
       elapsed - lastLoad >= 1.8 &&
       logs.size < 8 &&
       fuel() < 0.305 &&
@@ -179,7 +193,9 @@ export function createStack(scene, random = Math.random) {
       const tilt = Math.abs(piece.body.quaternion.vmult(along).y)
       height = Math.max(
         height,
-        piece.body.position.y + piece.length * 0.5 * tilt + piece.radius * Math.sqrt(piece.remaining),
+        piece.body.position.y +
+          piece.length * 0.5 * tilt +
+          piece.radius * Math.sqrt(piece.remaining),
       )
     }
     const log = place(length, radius, 1, new Vec3(side * 2.7, 1.3, 2.4), rotation(0, 0))
@@ -241,30 +257,61 @@ export function createStack(scene, random = Math.random) {
   function burn(log, seconds, settings) {
     const { body, zones, length } = log
     const axis = body.quaternion.vmult(along)
+    const intensity = embers ? settings.draft : settings.intensity
     const rate =
-      ((0.38 + 0.0086 * settings.intensity) * (scene ? 1.18 : 1) * (log.fragment ? 1.58 : 1) * 0.203) /
+      ((0.38 + 0.0086 * intensity) * (scene ? 1.18 : 1) * (log.fragment ? 1.58 : 1) * 0.203) /
       log.radius
     let weakest = Infinity,
       cut = 0
+    const previousFlames = embers && zones.map((zone) => zone.flame)
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i]
       const transport = ((i + 0.5) / zones.length - 0.5) * length
       const p = body.position.vadd(axis.scale(transport))
-      const radiant = bed * Math.exp(-0.72 * p.x ** 2 - 0.68 * p.z ** 2 - 1.6 * Math.max(0, p.y - 0.27))
-      let exposure = radiant
-      for (const other of logs) {
-        if (other === log) continue
-        const local = other.body.pointToLocalFrame(p)
-        const end = Math.max(0, Math.abs(local.x) - other.length / 2)
-        const distance = end * end + local.y ** 2 + local.z ** 2
-        exposure += (0.32 * other.temperature ** 3) / (1 + 7 * distance)
+      if (embers) {
+        const { heat, air } = embers.sample(p.x, p.z)
+        const gap = Math.max(0, p.y - log.radius * z.width - 0.196)
+        const contact = Math.exp(-5 * gap - 0.8 * p.x * p.x)
+        const oxygen = 0.52 + (0.67 * settings.draft) / 100 + 1.35 * air
+        const drying = contact * (0.24 + heat * 1.6) * oxygen
+        const neighbors = ((previousFlames[i - 1] ?? 0) + (previousFlames[i + 1] ?? 0)) * 0.5
+        z.water *= Math.exp(-seconds * 0.055 * drying)
+        const input = 0.025 * drying + 0.008 * heat + 0.065 * neighbors
+        z.temperature = clamp(
+          z.temperature + seconds * (input * (1 - 0.78 * z.water) - 0.007 * z.temperature),
+          0,
+          1,
+        )
+        // Wet sections need more heat before they can sustain a flame.
+        const pyrolysis = clamp((z.temperature - 0.49 - 0.39 * z.water) / 0.32, 0, 1)
+        z.flame = pyrolysis * pyrolysis * (3 - 2 * pyrolysis) * Math.min(1.35, oxygen)
+        z.fuel = Math.max(
+          0,
+          z.fuel -
+            (seconds * rate * (0.035 * z.temperature + z.flame) * (0.8 + 0.4 * z.grain)) / 960,
+        )
+      } else {
+        const radiant =
+          bed * Math.exp(-0.72 * p.x ** 2 - 0.68 * p.z ** 2 - 1.6 * Math.max(0, p.y - 0.27))
+        let exposure = radiant
+        for (const other of logs) {
+          if (other === log) continue
+          const local = other.body.pointToLocalFrame(p)
+          const end = Math.max(0, Math.abs(local.x) - other.length / 2)
+          const distance = end * end + local.y ** 2 + local.z ** 2
+          exposure += (0.32 * other.temperature ** 3) / (1 + 7 * distance)
+        }
+        const drive = clamp(0.19 + exposure, 0.1, 1.4)
+        const heating = 0.062 + 0.24 / settings.speed
+        z.water *= Math.exp(-seconds * drive * heating * 1.95)
+        z.temperature = clamp(
+          z.temperature + seconds * drive * heating * (1 - 0.64 * z.water),
+          0,
+          1,
+        )
+        const flux = (0.56 + 0.51 * drive) * (0.81 + 0.38 * z.grain) * (1 - 0.84 * z.water)
+        z.fuel = Math.max(0, z.fuel - (seconds * rate * z.temperature * flux) / 960)
       }
-      const drive = clamp(0.19 + exposure, 0.1, 1.4)
-      const heating = 0.062 + 0.24 / settings.speed
-      z.water *= Math.exp(-seconds * drive * heating * 1.95)
-      z.temperature = clamp(z.temperature + seconds * drive * heating * (1 - 0.64 * z.water), 0, 1)
-      const flux = (0.56 + 0.51 * drive) * (0.81 + 0.38 * z.grain) * (1 - 0.84 * z.water)
-      z.fuel = Math.max(0, z.fuel - (seconds * rate * z.temperature * flux) / 960)
       if (i >= zones.length * 0.23 && i <= zones.length * 0.77) {
         const lever = (4 * i * (zones.length - i)) / (zones.length * zones.length)
         const bending = (lever * length ** 2 * log.remaining) / 10
@@ -278,6 +325,12 @@ export function createStack(scene, random = Math.random) {
     average(log)
     return weakest < log.split ? cut : 0
   }
+  function flamePower() {
+    if (!embers) return 1
+    let peak = 0
+    for (const log of logs) for (const zone of log.zones) peak = Math.max(peak, zone.flame)
+    return peak
+  }
   function spark() {
     let source = { x: random() - 0.5, y: 0.23, z: 0.28, power: 0.48, water: 0 }
     let weight = 0
@@ -285,7 +338,10 @@ export function createStack(scene, random = Math.random) {
       if (log.carry) continue
       for (const [i, z] of log.zones.entries()) {
         const w =
-          (z.temperature ** 3 * (0.22 + z.grain + 3 * z.water) * Math.min(z.fuel * 5, 1) * log.length) /
+          (z.temperature ** 3 *
+            (0.22 + z.grain + 3 * z.water) *
+            Math.min(z.fuel * 5, 1) *
+            log.length) /
           log.zones.length
         weight += w
         if (random() * weight >= w) continue
@@ -329,10 +385,10 @@ export function createStack(scene, random = Math.random) {
       } else fit(log)
     }
     const supply = fuel()
-    if (dt > 0 && elapsed >= nextPop && supply > 0.001) {
+    if ((!embers || flamePower() > 0.08) && dt > 0 && elapsed >= nextPop && supply > 0.001) {
       const pop = spark()
       const rate =
-        (0.42 + settings.intensity * 0.009) *
+        (0.42 + (embers ? settings.draft : settings.intensity) * 0.009) *
         (scene ? 1.26 : 1) *
         (0.36 + 0.64 * Math.min(1, supply * 9))
       events.push({
@@ -342,8 +398,8 @@ export function createStack(scene, random = Math.random) {
       })
       nextPop = elapsed + 0.24 - (Math.log(1 - random()) * 1.74) / rate
     }
-    bed = clamp(bed + seconds * (supply > 0.016 ? 0.012 : -0.004), 0, 1)
-    if (settings.auto && supply < 0.135) add()
+    bed = embers ? 1 : clamp(bed + seconds * (supply > 0.016 ? 0.012 : -0.004), 0, 1)
+    if (!embers && settings.auto && supply < 0.135) add()
     for (const log of logs) {
       if (log.body.velocity.y < -0.8 && log.body.position.y < 1.8) log.falling = true
     }
@@ -364,6 +420,23 @@ export function createStack(scene, random = Math.random) {
     canAdd,
     tick,
     fuel,
+    coalVapor: embers ? 0 : 1,
+    get stage() {
+      if (!embers || !logs.size) return
+      if (flamePower() > 0.08) return 'Burning'
+      if ([...logs].some((log) => log.carry)) return 'Adding log'
+      if ([...logs].some((log) => log.temperature > 0.3)) return 'Heating'
+      return 'Drying'
+    },
+    get capacity() {
+      if (embers && logs.size) {
+        const log = logs.values().next().value
+        return log.originalLength * log.radius ** 2
+      }
+    },
+    get flamePower() {
+      return flamePower()
+    },
     get bed() {
       return bed
     },

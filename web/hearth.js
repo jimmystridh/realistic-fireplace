@@ -129,7 +129,7 @@ function grateBar(width, height, depth, phase, upright = false) {
   return bar
 }
 
-export function createHearth(noise, sceneId) {
+export function createHearth(noise, sceneId, bare = false) {
   const scene = new T.Scene()
   const random = randomGenerator(42 + sceneId)
   const chunks = []
@@ -179,60 +179,62 @@ export function createHearth(noise, sceneId) {
     pieces.set(log, part)
     return part
   }
-  mesh(new T.BoxGeometry(5, 4, 0.1), 2, 0, 1, -1.05)
-  for (const s of [-1, 1]) mesh(new T.BoxGeometry(0.1, 4, 3), 2, s * 1.72, 1, 0)
-  mesh(new T.BoxGeometry(4, 0.05, 3), 2, 0, 0.01, 0)
-  const splinters = randomGenerator(594)
-  for (let i = 0; i < 960; i++) {
-    const x = (random() - 0.5) * 3.3,
-      z = random() * 1.24 - 0.59
-    const r = 0.021 + random() ** 2 * 0.066
-    const geo = new T.IcosahedronGeometry(r, 1)
-    const points = geo.attributes.position
-    const phase = splinters() * Math.PI * 2
-    for (let j = 0; j < points.count; j++) {
-      const along = points.getX(j) / r
-      const across = points.getZ(j) / r
-      const scale = 1 + 0.22 * Math.sin(6 * along + phase) + 0.18 * Math.cos(5 * across + phase)
-      const bend = 0.27 * Math.sin(4 * along + phase)
-      points.setXYZ(
-        j,
-        r * Math.tanh(along * 1.8) * (0.78 + 0.22 * scale),
-        r * (Math.tanh((points.getY(j) / r) * 1.9) * scale + bend),
-        r * Math.tanh(across * 1.6) * scale,
+  if (!bare) {
+    mesh(new T.BoxGeometry(5, 4, 0.1), 2, 0, 1, -1.05)
+    for (const s of [-1, 1]) mesh(new T.BoxGeometry(0.1, 4, 3), 2, s * 1.72, 1, 0)
+    mesh(new T.BoxGeometry(4, 0.05, 3), 2, 0, 0.01, 0)
+    const splinters = randomGenerator(594)
+    for (let i = 0; i < 960; i++) {
+      const x = (random() - 0.5) * 3.3,
+        z = random() * 1.24 - 0.59
+      const r = 0.021 + random() ** 2 * 0.066
+      const geo = new T.IcosahedronGeometry(r, 1)
+      const points = geo.attributes.position
+      const phase = splinters() * Math.PI * 2
+      for (let j = 0; j < points.count; j++) {
+        const along = points.getX(j) / r
+        const across = points.getZ(j) / r
+        const scale = 1 + 0.22 * Math.sin(6 * along + phase) + 0.18 * Math.cos(5 * across + phase)
+        const bend = 0.27 * Math.sin(4 * along + phase)
+        points.setXYZ(
+          j,
+          r * Math.tanh(along * 1.8) * (0.78 + 0.22 * scale),
+          r * (Math.tanh((points.getY(j) / r) * 1.9) * scale + bend),
+          r * Math.tanh(across * 1.6) * scale,
+        )
+      }
+      geo.scale(1.34 + splinters() ** 2 * 2.03, 0.16 + random() * 0.39, 0.48 + 0.45 * splinters())
+      geo.computeVertexNormals()
+      const height = 0.051 + 0.088 * random() + r * 0.21
+      geo.setAttribute('grainPoint', points.clone())
+      geo.rotateZ((random() - 0.5) * 0.49).rotateY(random() * 5)
+      geo.computeBoundingBox()
+      // Leave room for the front rail, the side walls and the logs on top.
+      const { min, max } = geo.boundingBox
+      mesh(
+        geo,
+        1,
+        T.MathUtils.clamp(x, -1.65 - min.x, 1.65 - max.x),
+        Math.min(height, 0.196 - max.y),
+        Math.min(z, 0.648 - max.z),
       )
     }
-    geo.scale(1.34 + splinters() ** 2 * 2.03, 0.16 + random() * 0.39, 0.48 + 0.45 * splinters())
-    geo.computeVertexNormals()
-    const height = 0.051 + 0.088 * random() + r * 0.21
-    geo.setAttribute('grainPoint', points.clone())
-    geo.rotateZ((random() - 0.5) * 0.49).rotateY(random() * 5)
-    geo.computeBoundingBox()
-    // Leave room for the front rail, the side walls and the logs on top.
-    const { min, max } = geo.boundingBox
-    mesh(
-      geo,
-      1,
-      T.MathUtils.clamp(x, -1.65 - min.x, 1.65 - max.x),
-      Math.min(height, 0.196 - max.y),
-      Math.min(z, 0.648 - max.z),
-    )
+    mesh(grateBar(2.92, 0.058, 0.096, 2), 3, 0, 0.155, 0.712)
+    for (let i = -2; i <= 2; i++) {
+      const x = i * gratePitch + 0.017 * Math.cos(i * 4)
+      mesh(new T.BoxGeometry(0.05, 0.054, 1.45), 3, x, 0.169, 0.053)
+      mesh(
+        grateBar(0.059, 0.374 + 0.013 * Math.sin(i * 7.7), 0.067, i * 1.4, true).rotateZ(
+          0.045 + i * 0.068,
+        ),
+        3,
+        x,
+        0.182,
+        0.775,
+      )
+    }
+    scene.add(new T.Mesh(mergeGeometries(chunks), material()))
   }
-  mesh(grateBar(2.92, 0.058, 0.096, 2), 3, 0, 0.155, 0.712)
-  for (let i = -2; i <= 2; i++) {
-    const x = i * gratePitch + 0.017 * Math.cos(i * 4)
-    mesh(new T.BoxGeometry(0.05, 0.054, 1.45), 3, x, 0.169, 0.053)
-    mesh(
-      grateBar(0.059, 0.374 + 0.013 * Math.sin(i * 7.7), 0.067, i * 1.4, true).rotateZ(
-        0.045 + i * 0.068,
-      ),
-      3,
-      x,
-      0.182,
-      0.775,
-    )
-  }
-  scene.add(new T.Mesh(mergeGeometries(chunks), material()))
   const chunk = new RoundedBoxGeometry(2.15, 2.1, 2.1, 2, 0.61)
   attributes(chunk, 1, 0)
   const residue = new T.InstancedBufferAttribute(new Float32Array(2 * MAX_CINDERS), 2)
@@ -279,7 +281,8 @@ export function createHearth(noise, sceneId) {
       const { point, zone, world } = source
       world.set(point.x, point.y * zone.width, point.z * zone.width)
       world.applyQuaternion(part.quaternion).add(part.position)
-      const release = zone.temperature ** 2 * (1 - zone.water) * Math.min(1, zone.fuel * 5)
+      const release =
+        (zone.flame ?? zone.temperature ** 2 * (1 - zone.water)) * Math.min(1, zone.fuel * 5)
       source.heat = log.carry
         ? 0
         : release *
@@ -326,6 +329,7 @@ export function createHearth(noise, sceneId) {
         }
       }
       if (
+        !bare &&
         !changed &&
         part.position.distanceToSquared(position) < 1e-8 &&
         Math.abs(part.quaternion.dot(quaternion)) > 0.9999999

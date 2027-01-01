@@ -118,7 +118,9 @@ export function createFluid(renderer, grain, pass) {
         profile.image.data[offset + 2] = Math.round(255 * z.temperature * (1 - z.water))
         profile.image.data[offset + 3] = Math.round(255 * z.fuel)
         profile.image.data[offset + 1] = Math.round(
-          255 * z.temperature * Math.min(1, z.fuel * 4.6) * (1 - z.water * 0.86),
+          255 *
+            Math.min(1, z.flame ?? z.temperature * (1 - z.water * 0.86)) *
+            Math.min(1, z.fuel * 4.6),
         )
       }
       i++
@@ -126,7 +128,10 @@ export function createFluid(renderer, grain, pass) {
     profile.needsUpdate = true
     uniforms.count.value = i
     uniforms.bed.value = stack.bed * Math.min(1, stack.fuel() * 23)
+    const bed = uniforms.bed.value
+    uniforms.bed.value *= stack.coalVapor ?? 1
     run('SOURCE', sources)
+    uniforms.bed.value = bed
   }
   function updateScorch(elapsed, seconds) {
     uniforms.elapsed.value = elapsed

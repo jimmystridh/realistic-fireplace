@@ -1,3 +1,4 @@
+import emberColor from './ember-color.glsl'
 import { GLÖDBÄDD } from './scenes.js'
 import { createGlod } from './glod.js'
 import { createFronts } from './fronts.js'
@@ -49,6 +50,8 @@ export function createRenderer(canvas) {
   const fluid = createFluid(renderer, grain, pass)
   const uniforms = {}
   for (const [key, value] of Object.entries({
+    charcoalView: null,
+    onCoals: false,
     state: fluid.texture,
     species: fluid.species,
     exposed: null,
@@ -90,7 +93,7 @@ export function createRenderer(canvas) {
   }
   const burn = pass(grid + flame),
     resolve = pass(reconstruct),
-    composite = pass(grid + lighting + light)
+    composite = pass(grid + lighting + emberColor + light)
   const locate = pass(grid + probes),
     cast = pass(grid + lighting + shadows)
   const sparks = createSparks(hearth.texture, fluid, pass)
@@ -105,36 +108,44 @@ export function createRenderer(canvas) {
     heatAge = 0,
     burnAge = 0
   function draw(time, settings, quality) {
-    const changed = current !== settings.scene
-    if (settings.scene === GLÖDBÄDD) {
-      if (changed) {
-        model?.dispose()
-        model = stack = null
-        hearth.setSize(1, 1)
-        fire.setSize(1, 1)
-        rays.setSize(1, 1)
-        current = settings.scene
-        previousTime = time
-        glod ??= createGlod(renderer, grain, pass)
-      }
-      const dt = time - previousTime
-      previousTime = time
-      return glod.draw(dt, settings, canvas.width, canvas.height)
-    }
-    if (changed) {
-      glod?.dispose()
-      glod = undefined
-      stack = createStack(settings.scene)
+    const onCoals = settings.scene === GLÖDBÄDD
+    if (current !== settings.scene) {
+      if (glod && model) model.scene.remove(glod.occluder)
       model?.dispose()
-      model = createHearth(grain, settings.scene)
+      model = null
+      glod?.dispose()
+      glod = onCoals ? createGlod(renderer, grain, pass) : null
+      stack = createStack(onCoals ? 0 : settings.scene, Math.random, glod?.bank)
       previousTime = time
-      lag = 0
+      current = settings.scene
+      uniforms.onCoals.value = onCoals
+      uniforms.charcoalView.value = glod?.lit ?? null
     }
     const dt = time - previousTime
     previousTime = time
     const events = stack.tick(dt, settings)
+    if (glod) {
+      const loaded = stack.logs.size || stack.cinders.size
+      const quiet = glod.draw(dt, settings, canvas.width, canvas.height, loaded)
+      if (!loaded) {
+        if (model) {
+          model.scene.remove(glod.occluder)
+          model.dispose()
+          model = null
+        }
+        return { ...quiet, events, canAdd: stack.canAdd() }
+      }
+    }
+    const changed = !model
+    if (changed) {
+      model = createHearth(grain, onCoals ? 0 : settings.scene, onCoals)
+      if (glod) model.scene.add(glod.occluder)
+      lag = flash = 0
+    }
     const moved = model.update(stack, time)
-    const strength = settings.intensity / 100
+    const strength = glod
+      ? 0.12 + 0.003 * settings.draft + 0.42 * Math.max(0, stack.flamePower - 1)
+      : settings.intensity / 100
     if (changed || moved) fluid.feed(stack, changed, model.pieces)
     if (changed) {
       heatAge = burnAge = 0
@@ -164,14 +175,24 @@ export function createRenderer(canvas) {
       flash = Math.max(flash, event.power * 0.26)
       uniforms.popPoint.value.set(event.x, event.y, event.z)
     }
-    const { scene, brightness } = settings
+    const { brightness } = settings
     const w = canvas.width,
       h = canvas.height
     const resized = changed || w !== hearth.width || h !== hearth.height
     if (resized) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
-      camera.fov = 29.6 * Math.min(1, 16 / 9 / camera.aspect)
+      if (glod) {
+        camera.position.copy(glod.camera.position).multiplyScalar(0.5)
+        camera.position.y += 0.018
+        camera.quaternion.copy(glod.camera.quaternion)
+        camera.fov = glod.camera.fov
+      } else {
+        camera.copy(hearthCamera())
+        camera.aspect = w / h
+        camera.fov = 29.6 * Math.min(1, 16 / 9 / camera.aspect)
+      }
+      camera.updateMatrixWorld()
       camera.updateProjectionMatrix()
       uniforms.inverseView.value.multiplyMatrices(
         camera.matrixWorld,
@@ -184,7 +205,6 @@ export function createRenderer(canvas) {
       hearth.setSize(w, h)
     }
     if (heated || resized) {
-      current = scene
       renderer.setRenderTarget(hearth)
       renderer.render(model.scene, camera)
     }
@@ -212,8 +232,25 @@ export function createRenderer(canvas) {
     renderer.render(cast, camera)
     renderer.setRenderTarget(null)
     renderer.render(composite, camera)
-    sparks.draw(renderer, camera, dt, settings, stack, events, changed, gasDelta)
-    return { events, bed: stack.bed, canAdd: stack.canAdd(), fuel: stack.fuel() }
+    sparks.draw(
+      renderer,
+      camera,
+      dt,
+      glod ? { ...settings, sparks: settings.sparks * stack.flamePower } : settings,
+      stack,
+      events,
+      changed,
+      gasDelta,
+    )
+    return {
+      events,
+      bed: stack.bed,
+      canAdd: stack.canAdd(),
+      fuel: stack.fuel(),
+      stage: stack.stage,
+      capacity: stack.capacity,
+      flamePower: stack.flamePower,
+    }
   }
   draw.add = () => stack?.add()
   draw.fan = () => glod?.fan()
@@ -221,7 +258,7 @@ export function createRenderer(canvas) {
   const samples = new Uint8Array(24)
   let reading = false
   draw.samplePlume = async () => {
-    if (current === GLÖDBÄDD) return 0.03
+    if (glod && !stack?.flamePower) return 0.03
     if (reading) return
     reading = true
     const source = stack

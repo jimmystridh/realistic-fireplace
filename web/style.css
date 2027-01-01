@@ -290,6 +290,9 @@ input::-webkit-slider-thumb {
   border-radius: 50%;
   margin-top: calc(2px - 0.5em);
 }
+@media (max-width: 395px) {
+  #tools button { width:calc((100vw - 76px)/7); }
+}
 @media (max-width: 620px) {
   :root {
     --pad: 18px;

@@ -1,97 +1,10 @@
+import { createBank } from './bank.js'
+import emberColor from './ember-color.glsl'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { randomGenerator } from './hearth.js'
 import surface from './glod.glsl'
 import glow from './glow.glsl'
-
-// A shallow porous layer. Air enters at the front and passes between
-// neighboring coals. The interior supplies heat after each gust subsides.
-export function createBank(random) {
-  const width = 96,
-    depth = 64
-  const cells = width * depth
-  const data = new Uint8Array(2 * cells)
-  const texture = new T.DataTexture(data, width, depth, T.RGFormat)
-  texture.magFilter = texture.minFilter = T.LinearFilter
-  let heat = new Float32Array(cells).fill(0.48),
-    next = heat.slice()
-  const air = new Float32Array(cells)
-  const pores = Float32Array.from(air, () => 0.35 + random() * 0.65)
-  const gusts = []
-  let delay = 0,
-    lag = 0
-  function fan() {
-    const center = width * (0.33 + 0.34 * random())
-    for (const offset of [-9, 0, 9]) {
-      gusts.push({
-        x: center + offset,
-        y: random() * 5,
-        size: 7 + random() * 5,
-        strength: 1.28 + random() * 0.72,
-      })
-    }
-  }
-  function tick(draft = 0.65) {
-    if (--delay <= 0) {
-      delay = 3 + Math.floor(random() * 13)
-      gusts.push({
-        x: random() * width,
-        y: random() * depth,
-        size: 3 + random() * 9,
-        strength: 0.35 + random() * 0.85,
-      })
-    }
-    // Sweep backwards so incoming air is always from the previous step.
-    for (let i = cells - 1; i >= 0; i--)
-      air[i] = 0.83 * (i < width ? 0 : air[i - width]) + 0.08 * air[i]
-    for (const g of gusts) {
-      g.y += 0.46
-      g.strength *= 0.953
-      for (let y = Math.max(0, Math.floor(g.y - g.size)); y < Math.min(depth, g.y + g.size); y++)
-        for (
-          let x = Math.max(0, Math.floor(g.x - g.size));
-          x < Math.min(width, g.x + g.size);
-          x++
-        ) {
-          const r = ((x - g.x) ** 2 + (y - g.y) ** 2) / g.size ** 2
-          if (r < 1) air[y * width + x] += g.strength * 0.22 * (1 - r) ** 2
-        }
-    }
-    while (gusts.length && gusts[0].strength < 0.016) gusts.shift()
-    for (let i = 0; i < cells; i++) {
-      const x = i % width
-      const diffusion =
-        (x ? heat[i - 1] : heat[i]) +
-        (x < width - 1 ? heat[i + 1] : heat[i]) +
-        (i >= width ? heat[i - width] : heat[i]) +
-        (i < cells - width ? heat[i + width] : heat[i]) -
-        4 * heat[i]
-      const target =
-        0.29 +
-        0.18 * pores[i] +
-        0.16 * (draft - 0.65) +
-        Math.min(1, air[i] * (0.48 + 0.8 * draft)) * (0.41 + 0.36 * pores[i])
-      next[i] = heat[i] + 0.11 * diffusion + (target - heat[i]) * (target > heat[i] ? 0.23 : 0.064)
-      data[2 * i] = data[2 * i + 1]
-      data[2 * i + 1] = Math.round(255 * Math.min(1, next[i]))
-    }
-    ;[heat, next] = [next, heat]
-    texture.needsUpdate = true
-  }
-  for (let i = 0; i < 150; i++) tick()
-  return {
-    texture,
-    fan,
-    advance(dt, draft) {
-      lag += dt
-      while (lag >= 0.05) {
-        tick(draft)
-        lag -= 0.05
-      }
-      return lag / 0.05
-    },
-  }
-}
 
 function charcoal(random) {
   const pieces = []
@@ -220,6 +133,26 @@ export function createGlod(renderer, grain, pass) {
       fragmentShader: surface,
     }),
   )
+  const occluder = new T.Mesh(
+    bed.geometry,
+    new T.ShaderMaterial({
+      vertexShader: `
+      varying float depth;
+      void main(){
+        depth=(position.z*.5+1.8)/3.;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+      fragmentShader: `
+      layout(location=1) out vec4 surface;
+      varying float depth;
+      void main(){
+        gl_FragColor=vec4(0.,0.,0.,depth);
+        surface=vec4(0.);
+      }`,
+    }),
+  )
+  occluder.scale.setScalar(0.5)
+  occluder.position.y = 0.018
   const relief = new T.WebGLRenderTarget(1, 1)
   const lit = new T.WebGLRenderTarget(1, 1, {
     depthBuffer: false,
@@ -235,8 +168,8 @@ export function createGlod(renderer, grain, pass) {
     exposure: { value: 1 },
   }
   const shade = pass('#define SHADE\n' + glow, params)
-  const finish = pass(glow, params)
-  function draw(dt, settings, w, h) {
+  const finish = pass(emberColor + glow, params)
+  function draw(dt, settings, w, h, withWood) {
     if (w !== relief.width || h !== relief.height) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
@@ -252,6 +185,7 @@ export function createGlod(renderer, grain, pass) {
     params.exposure.value = 0.35 + settings.brightness * 0.008
     renderer.setRenderTarget(lit)
     renderer.render(shade, camera)
+    if (withWood) return
     renderer.setRenderTarget(null)
     renderer.render(finish, camera)
     return { bed: 0.55 + 0.45 * params.draft.value, fuel: 0, canAdd: false, events: [] }
@@ -262,8 +196,9 @@ export function createGlod(renderer, grain, pass) {
       mesh.material.dispose()
     }
     bank.texture.dispose()
+    occluder.material.dispose()
     relief.dispose()
     lit.dispose()
   }
-  return { draw, fan: bank.fan, dispose }
+  return { draw, bank, camera, occluder, lit: lit.texture, fan: bank.fan, dispose }
 }

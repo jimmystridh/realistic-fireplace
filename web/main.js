@@ -90,19 +90,20 @@ function animate(now) {
     const state = draw(time, settings, quality)
     cold = !state.bed && !state.fuel
     if (cold) last = 0
-    const percent = Math.min(100, Math.ceil((100 * state.fuel) / grateCapacity))
+    const percent = Math.min(100, Math.ceil((100 * state.fuel) / (state.capacity ?? grateCapacity)))
     if (percent !== reserve) {
       reserve = percent
       $('reserve').style.width = percent + '%'
       $('percent').textContent = percent + '%'
     }
     const add = $('add')
+    const caption = state.canAdd ? 'Add log' : (state.stage ?? 'Grate full')
+    if (add.textContent !== caption) add.textContent = caption
     if (add.getAttribute('aria-disabled') !== String(!state.canAdd)) {
       add.setAttribute('aria-disabled', !state.canAdd)
-      add.textContent = state.canAdd ? 'Add log' : 'Grate full'
     }
     if (!paused && !muted) {
-      mix?.firePower(state.bed, state.fuel)
+      mix?.firePower(state.bed, state.fuel * (state.flamePower ?? 1))
       for (const event of state.events) mix?.impact(event)
     }
     if (dirty) {
@@ -201,11 +202,11 @@ setInterval(() => {
 
 function sync() {
   const coals = settings.scene === GLÖDBÄDD
-  $('wood').hidden = coals
+  $('auto').hidden = coals
   $('fan').hidden = !coals
   canvas.setAttribute('aria-label', coals ? 'Glowing charcoal bed' : 'Wood fire rendered in 3D')
   document.querySelectorAll('input').forEach((input) => {
-    if (['draft', 'intensity', 'sparks'].includes(input.name))
+    if (['draft', 'intensity'].includes(input.name))
       input.parentElement.hidden = input.name === 'draft' ? !coals : coals
     const value = settings[input.name]
     input.value = value
@@ -259,12 +260,16 @@ function tendFire() {
     if (paused) togglePlay()
     return
   }
+  addLog()
+}
+function addLog() {
   if (!draw?.add()) return
   dirty = true
   if (paused) togglePlay()
   closePanel()
 }
-$('fan').onclick = $('add').onclick = tendFire
+$('fan').onclick = tendFire
+$('add').onclick = addLog
 $('auto').onclick = () => {
   settings.auto = 1 - settings.auto
   sync()
@@ -399,6 +404,7 @@ document.addEventListener('keydown', (e) => {
     return
   }
   reveal()
+  if (settings.scene === GLÖDBÄDD && (key === 'a' || key === 'A') && !e.repeat) addLog()
   if ((key === 'l' || key === 'L') && !e.repeat) tendFire()
   if (key === 'm' || key === 'M') toggleSound()
   if (key === 'f' || key === 'F') {

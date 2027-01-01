@@ -4,7 +4,9 @@
 
 This scene runs a separate simulation. Three layers of irregular charcoal form a shallow bed between the firebox walls. The camera looks through the iron opening at a shallow downward angle. Smaller fragments spread across the hearth in front of the mound. Soot and recessed mortar break up the light on the firebrick, which follows the heat of the nearby coals. The renderer projects each piece’s surface orientation, cracks, ash and position into a texture when the view changes. The pieces stay still, so subsequent frames can reuse that detail.
 
-A 96 × 64 grid tracks air and heat at 20 steps per second. Air passes from the front to the back through patches of different permeability. Heat spreads between neighboring cells. A warm interior keeps the bed alive, and the surface heats faster than it cools. Fanning introduces a stronger gust near the front. The light and bloom passes interpolate between consecutive heat maps so the glow changes smoothly between simulation steps. The log stack, flame solver and automatic refilling are inactive in this scene.
+A 96 × 64 grid tracks air and heat at 20 steps per second. Air passes from the front to the back through patches of different permeability. Heat spreads between neighboring cells. A warm interior keeps the bed alive, and the surface heats faster than it cools. Fanning introduces a stronger gust near the front. The light and bloom passes interpolate between consecutive heat maps so the glow changes smoothly between simulation steps.
+
+Adding a log activates the wood physics and 3D flame solver. Each section samples local heat and air beneath its current position. Distance from the bed reduces heating, moisture delays ignition, and burning neighbors help the flame spread. The model approximates contact with a level support surface beneath the uneven charcoal. Only the wood feeds vapor into the flame solver. The coals continue glowing independently after the last fragments cool. Automatic refilling stays off in this scene.
 
 ## Airflow and combustion
 

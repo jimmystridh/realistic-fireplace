@@ -1,3 +1,4 @@
+import { createBank } from '../web/bank.js'
 import assert from 'node:assert/strict'
 import { Vec3 } from 'cannon-es'
 import { createStack, MAX_PIECES, cutDepth, secondDepth, splitAngle } from '../web/wood.js'
@@ -48,7 +49,11 @@ function checkGeometry(log, phases) {
     for (let i = 0; i < position.count; i++) {
       if (layers.getY(i) !== side * (torn ? 2 : 1)) continue
       if (normal.getX(i) * side > 0) outward++
-      if (position.getX(i) === point.x && position.getY(i) === point.y && position.getZ(i) === point.z)
+      if (
+        position.getX(i) === point.x &&
+        position.getY(i) === point.y &&
+        position.getZ(i) === point.z
+      )
         anchored = true
     }
     assert(outward > 0, 'each end needs an outward-facing cap')
@@ -138,7 +143,10 @@ function cycle(scene, auto) {
         continue
       }
       assert(log.body.world)
-      assert(Math.abs(x) < 1.6 && y > 0.11 && y < 2.5 && Math.abs(z) < 0.79, JSON.stringify({ x, y, z }))
+      assert(
+        Math.abs(x) < 1.6 && y > 0.11 && y < 2.5 && Math.abs(z) < 0.79,
+        JSON.stringify({ x, y, z }),
+      )
     }
     if (i === 240) assert(stack.fuel() < fresh)
   }
@@ -169,3 +177,52 @@ function cycle(scene, auto) {
 cycle(0, 0)
 cycle(1, 1)
 console.log('Log contacts, fracture, charcoal, burnout, manual and automatic loading passed')
+
+function emberBurn(fanning, draft) {
+  function sequence() {
+    let n = 1
+    return () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296
+  }
+  const bank = createBank(sequence())
+  const stack = createStack(0, sequence(), bank)
+  const controls = { speed: 1, auto: 1, draft, intensity: 73 }
+  function step() {
+    bank.advance(0.1, draft / 100)
+    stack.tick(0.1, controls)
+  }
+  step()
+  assert(!stack.logs.size && stack.add() && !stack.add())
+  const [log] = stack.logs
+  const wet = log.zones.map((z) => z.water)
+  let ignition = 0
+  for (let i = 1; i <= 1100; i++) {
+    if (fanning && i % 40 === 0) bank.fan()
+    step()
+    if (i === 50) {
+      assert(!log.carry && log.body.position.y < 0.55)
+      assert(log.zones.every((z, j) => z.water < wet[j] && z.flame === 0))
+    }
+    if (stack.flamePower > 0.2) {
+      ignition = i / 10
+      assert(log.zones.some((z) => z.flame < 0.1))
+      break
+    }
+  }
+  assert(ignition > 5)
+  if (!fanning && draft === 65) {
+    controls.speed = 30
+    let broken = false
+    for (let i = 0; i < 1200; i++) {
+      step()
+      if (stack.logs.size > 1) broken = true
+    }
+    assert(broken && !stack.logs.size && !stack.cinders.size)
+    assert(stack.bed === 1 && stack.add())
+  }
+  return ignition
+}
+const quiet = emberBurn(false, 65)
+const fanned = emberBurn(true, 65)
+const low = emberBurn(false, 0)
+assert(fanned < quiet && quiet < low)
+console.log('Glödbädd ignition in seconds, fanned, quiet and low draft', fanned, quiet, low)

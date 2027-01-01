@@ -47,6 +47,22 @@ function icon(id, name, label) {
 icon('play', 'pause')
 icon('sound', 'muted')
 for (const id of ['timer', 'adjust', 'full', 'wood', 'fan']) icon(id, id)
+const compact = matchMedia('(max-width: 620px), (pointer: coarse)')
+const fanLabel = document.createElement('span')
+fanLabel.textContent = 'Fan coals'
+$('fan').append(fanLabel)
+icon('quick-add', 'wood')
+const logLabel = document.createElement('span')
+logLabel.textContent = 'Add log'
+$('quick-add').append(logLabel)
+
+function layoutActions() {
+  if (compact.matches) $('actions').append($('fan'))
+  else $('wood').before($('fan'))
+  $('actions').hidden = !compact.matches || settings.scene !== GLÖDBÄDD
+}
+compact.addListener(layoutActions)
+layoutActions()
 
 const grateCapacity = 0.37
 let reserve = -1
@@ -98,9 +114,13 @@ function animate(now) {
     }
     const add = $('add')
     const caption = state.canAdd ? 'Add log' : (state.stage ?? 'Grate full')
-    if (add.textContent !== caption) add.textContent = caption
+    if (add.textContent !== caption) {
+      add.textContent = caption
+      logLabel.textContent = caption
+    }
     if (add.getAttribute('aria-disabled') !== String(!state.canAdd)) {
       add.setAttribute('aria-disabled', !state.canAdd)
+      $('quick-add').disabled = !state.canAdd
     }
     if (!paused && !muted) {
       mix?.firePower(state.bed, state.fuel * (state.flamePower ?? 1))
@@ -204,6 +224,7 @@ function sync() {
   const coals = settings.scene === GLÖDBÄDD
   $('auto').hidden = coals
   $('fan').hidden = !coals
+  $('actions').hidden = !compact.matches || !coals
   canvas.setAttribute('aria-label', coals ? 'Glowing charcoal bed' : 'Wood fire rendered in 3D')
   document.querySelectorAll('input').forEach((input) => {
     if (['draft', 'intensity'].includes(input.name))
@@ -269,6 +290,7 @@ function addLog() {
   closePanel()
 }
 $('fan').onclick = tendFire
+$('quick-add').onclick = addLog
 $('add').onclick = addLog
 $('auto').onclick = () => {
   settings.auto = 1 - settings.auto
@@ -341,6 +363,7 @@ function hide() {
 function closePanel() {
   if (panel) {
     panel.hidden = true
+    $('controls').classList.remove('panel-open')
     opener.setAttribute('aria-expanded', 'false')
     panel = null
     if (document.body.classList.contains('keyboard')) opener.focus()
@@ -355,6 +378,7 @@ for (const button of document.querySelectorAll('[aria-controls]')) {
     opener = button
     panel = $(button.getAttribute('aria-controls'))
     panel.hidden = false
+    $('controls').classList.add('panel-open')
     opener.setAttribute('aria-expanded', 'true')
     if (document.body.classList.contains('keyboard'))
       (
@@ -434,7 +458,8 @@ document.addEventListener('keydown', (e) => {
       'button:not([hidden]),label:not([hidden]) input',
     ),
   )
-  const index = items.indexOf(focus)
-  items[index < 0 ? 0 : (index + delta + items.length) % items.length].focus()
+  const visible = items.filter((item) => !item.disabled && item.getClientRects().length)
+  const index = visible.indexOf(focus)
+  visible[index < 0 ? 0 : (index + delta + visible.length) % visible.length].focus()
 })
 reveal()

@@ -55,6 +55,7 @@ canvas,
   opacity: 0;
 }
 .asleep #scene,
+.asleep #actions,
 .asleep #tools {
   pointer-events: none;
 }
@@ -118,11 +119,13 @@ svg {
   stroke-linejoin: round;
 }
 #scene,
+#actions,
 #tools,
 section {
   pointer-events: auto;
 }
 .idle #scene,
+.idle #actions,
 .idle #tools {
   pointer-events: none;
 }
@@ -152,6 +155,7 @@ section {
 #scene[aria-expanded='true'] .caret {
   transform: rotate(180deg);
 }
+#actions,
 #tools,
 section {
   background: rgba(22, 16, 12, 0.87);
@@ -290,8 +294,50 @@ input::-webkit-slider-thumb {
   border-radius: 50%;
   margin-top: calc(2px - 0.5em);
 }
+#tools #fan span,
+.panel-open #actions {
+  display: none;
+}
+#actions {
+  display: flex;
+  padding: 4px;
+  border-radius: 99px;
+  margin-bottom: 10px;
+}
+#actions button {
+  width: 8.6em;
+  height: max(46px, 3em);
+  gap: 0.45em;
+  border-radius: 99px;
+  font-weight: 600;
+}
+#actions svg {
+  width: 1.35em;
+  height: 1.35em;
+}
+#quick-add:enabled,
+#actions #fan:active {
+  background: var(--amber);
+  color: #28180c;
+}
+#quick-add:disabled {
+  color: var(--amber);
+  cursor: default;
+}
+@media (min-width: 621px) {
+  #actions {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+  }
+}
+@media (pointer: coarse) {
+  #tools button:hover:after {
+    display: none;
+  }
+}
 @media (max-width: 395px) {
-  #tools button { width:calc((100vw - 76px)/7); }
+  #tools button { width: clamp(44px, (100vw - 64px) / 6, 48px); }
 }
 @media (max-width: 620px) {
   :root {
@@ -423,6 +469,6 @@ input::-webkit-slider-thumb {
 }
 @media (max-width: 360px) {
   :root {
-    --size: 40px;
+    --size: 44px;
   }
 }

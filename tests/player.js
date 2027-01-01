@@ -232,6 +232,41 @@ try {
     'GPU expansion, updraft, vapor, exposure, flame deflection and occlusion, grain, cracks, scorching, erosion, ash and fracture continuity passed',
   )
   assert.deepEqual(errors, [])
+  await page.close()
+  const phone = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+    offline: true,
+  })
+  await phone.goto(pathToFileURL(process.cwd() + '/dist/index.html').href + '#glodbadd')
+  const log = phone.locator('#quick-add')
+  const fan = phone.locator('#fan')
+  for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+    await phone.setViewportSize(viewport)
+    for (const button of [log, fan]) {
+      const box = await button.boundingBox()
+      assert(box && box.width >= 44 && box.height >= 44)
+      assert(box.x >= 0 && box.x + box.width <= viewport.width)
+      assert(box.y >= 0 && box.y + box.height <= viewport.height)
+    }
+    assert.equal(await fan.innerText(), 'Fan coals')
+    await phone.tap('#play')
+    await fan.tap()
+    assert.equal(await phone.getAttribute('#play', 'aria-label'), 'Pause')
+  }
+  await phone.setViewportSize({ width: 390, height: 844 })
+  await phone.touchscreen.tap(195, 220)
+  await phone.touchscreen.tap(195, 250)
+  assert.equal(await log.innerText(), 'Add log')
+  await log.tap()
+  await phone.waitForSelector('#quick-add:disabled')
+  assert.match(await log.innerText(), /Adding log|Drying|Heating/)
+  await phone.tap('#wood')
+  assert(await fan.isHidden())
+  await phone.tap('#wood')
+  await fan.tap()
+  console.log('Touch controls, rotation, fanning and log placement passed')
 } finally {
   await browser.close()
 }

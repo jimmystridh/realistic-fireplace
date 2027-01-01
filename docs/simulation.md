@@ -2,9 +2,9 @@
 
 ## Glödbädd
 
-This scene runs a separate simulation. Three layers of irregular charcoal form a shallow bed. The renderer projects each piece’s surface orientation, cracks, ash and position into a texture when the view changes. The pieces stay still, so subsequent frames can reuse that detail.
+This scene runs a separate simulation. Three layers of irregular charcoal form a shallow bed between the firebox walls. The camera frames the bed and its surroundings in landscape and moves to a tighter crop on narrow screens. The renderer projects each piece’s surface orientation, cracks, ash and position into a texture when the view changes. The pieces stay still, so subsequent frames can reuse that detail.
 
-A 96 × 64 grid tracks air and heat at 20 steps per second. Air passes from the front to the back through patches of different permeability. Heat spreads between neighboring cells. A warm interior keeps the bed alive, and the surface heats faster than it cools. Fanning introduces a stronger gust near the front. The light and bloom passes follow the changing temperature. The log stack, flame solver and automatic refilling are inactive in this scene.
+A 96 × 64 grid tracks air and heat at 20 steps per second. Air passes from the front to the back through patches of different permeability. Heat spreads between neighboring cells. A warm interior keeps the bed alive, and the surface heats faster than it cools. Fanning introduces a stronger gust near the front. The light and bloom passes interpolate between consecutive heat maps so the glow changes smoothly between simulation steps. The log stack, flame solver and automatic refilling are inactive in this scene.
 
 ## Airflow and combustion
 

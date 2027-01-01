@@ -21,7 +21,7 @@ Open `dist/index.html` directly in your browser. You can copy that one file to a
 
 ## Glödbädd
 
-[Open Glödbädd](https://jimmystridh.github.io/realistic-fireplace/#glodbadd) for a close view of a bed of glowing charcoal. The coals stay in place as pockets of heat brighten and fade under the ash. The bed stays warm indefinitely.
+[Open Glödbädd](https://jimmystridh.github.io/realistic-fireplace/#glodbadd) for a view of glowing charcoal inside a soot-darkened firebox. The coals stay in place as pockets of heat brighten and fade under the ash. The bed stays warm indefinitely.
 
 Use the wind button or press **L** to fan the coals. Adjust **Draft** to change how much air reaches the bed between gusts. Switch back to **Oak Hearth** or **Silver Birch** for a wood fire.
 

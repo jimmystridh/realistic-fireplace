@@ -10,8 +10,8 @@ export function createBank(random) {
   const width = 96,
     depth = 64
   const cells = width * depth
-  const data = new Uint8Array(cells)
-  const texture = new T.DataTexture(data, width, depth, T.RedFormat)
+  const data = new Uint8Array(2 * cells)
+  const texture = new T.DataTexture(data, width, depth, T.RGFormat)
   texture.magFilter = texture.minFilter = T.LinearFilter
   let heat = new Float32Array(cells).fill(0.48),
     next = heat.slice()
@@ -21,7 +21,15 @@ export function createBank(random) {
   let delay = 0,
     lag = 0
   function fan() {
-    gusts.push({ x: width * (0.33 + 0.34 * random()), y: 1, size: 15, strength: 2.4 })
+    const center = width * (0.33 + 0.34 * random())
+    for (const offset of [-9, 0, 9]) {
+      gusts.push({
+        x: center + offset,
+        y: random() * 5,
+        size: 7 + random() * 5,
+        strength: 1.28 + random() * 0.72,
+      })
+    }
   }
   function tick(draft = 0.65) {
     if (--delay <= 0) {
@@ -64,7 +72,8 @@ export function createBank(random) {
         0.16 * (draft - 0.65) +
         Math.min(1, air[i] * (0.48 + 0.8 * draft)) * (0.41 + 0.36 * pores[i])
       next[i] = heat[i] + 0.11 * diffusion + (target - heat[i]) * (target > heat[i] ? 0.23 : 0.064)
-      data[i] = Math.round(255 * Math.min(1, next[i]))
+      data[2 * i] = data[2 * i + 1]
+      data[2 * i + 1] = Math.round(255 * Math.min(1, next[i]))
     }
     ;[heat, next] = [next, heat]
     texture.needsUpdate = true
@@ -79,6 +88,7 @@ export function createBank(random) {
         tick(draft)
         lag -= 0.05
       }
+      return lag / 0.05
     },
   }
 }
@@ -93,10 +103,11 @@ function charcoal(random) {
     const local = points.clone()
     geo.setAttribute('wood', local)
     const phase = seed * 46
-    const length = r * (0.86 + random() ** 2 * 1.32)
-    const height = r * (0.48 + 0.55 * random())
+    const length = r * (0.94 + random() ** 2 * 1.87)
+    const height = r * (0.34 + 0.49 * random())
     const width = r * (0.54 + 0.54 * random())
-    const n = 2.22 + random() * 2.38
+    const n = 2.65 + random() * 3.5
+    const gradient = (t) => Math.sign(t) * Math.abs(t) ** (n - 1)
     for (let i = 0; i < points.count; i++) {
       const a = points.getX(i),
         b = points.getY(i),
@@ -105,13 +116,19 @@ function charcoal(random) {
       const chip =
         scale *
         (1 +
-          0.11 * Math.sin(4 * a + 2 * c + phase) * Math.cos(3 * b - phase) +
-          0.063 * Math.cos(8 * c - 5 * a + phase) +
+          0.082 * Math.sin(4 * a + 2 * c + phase) * Math.cos(3 * b - phase) +
+          0.048 * Math.cos(8 * c - 5 * a + phase) +
           0.08 * a * b)
       const u = length * a * chip,
         v = height * (b * chip + 0.16 * Math.sin(3 * a + phase)),
         w = width * (c * chip + 0.15 * a * a)
       local.setXYZ(i, u, v, w)
+      geo.attributes.normal.setXYZ(
+        i,
+        gradient(a) / length,
+        gradient(b) / height,
+        gradient(c) / width,
+      )
       points.setXYZ(i, u, v, w)
     }
     geo
@@ -122,27 +139,37 @@ function charcoal(random) {
     pieces.push(geo)
   }
   for (let layer = 0; layer < 3; layer++) {
-    const step = [0.265, 0.19, 0.246][layer]
+    const step = [0.265, 0.18, 0.273][layer]
     for (let z = -1.62; z <= 1.62; z += step)
       for (let x = -2.54; x < 2.55; x += step) {
         if (layer === 2 && random() < 0.31) continue
         const rise = 0.048 * Math.sin(4 * x + z * 2) + 0.04 * Math.sin(z * 6 - x)
         chunk(
           x + step * (random() - 0.5),
-          layer * 0.104 - 0.145 + rise + 0.09 * random(),
+          layer * 0.104 - 0.145 + rise + 0.07 * random() - 0.095 * Math.max(0, z - 0.65),
           z + step * (random() - 0.5),
-          step * (0.29 + 0.48 * random()),
+          step * (0.28 + 0.48 * random()),
         )
       }
   }
+  function slab(w, h, d, x, y, z) {
+    const geo = new T.BoxGeometry(w, h, d).translate(x, y, z)
+    const points = geo.attributes.position
+    geo.setAttribute('seed', new T.BufferAttribute(new Float32Array(points.count).fill(-1), 1))
+    geo.setAttribute('wood', points.clone())
+    pieces.push(geo)
+  }
+  slab(6, 0.2, 8, 0, -0.32, 1.9)
+  slab(6, 5, 0.2, 0, 2.25, -1.96)
+  for (const sign of [-1, 1]) slab(0.55, 5, 7, sign * 2.96, 2.25, 1.5)
   return mergeGeometries(pieces)
 }
 
 export function createGlod(renderer, grain, pass) {
   const bank = createBank(Math.random)
   const camera = new T.PerspectiveCamera(20, 1, 0.1, 18)
-  camera.position.set(0, 5.25, 6.3)
-  camera.lookAt(0, 0, 0)
+  camera.position.set(0, 7.52, 9.95)
+  camera.lookAt(0, 0.17, 0)
   const bed = new T.Mesh(
     charcoal(randomGenerator(678)),
     new T.ShaderMaterial({
@@ -151,9 +178,9 @@ export function createGlod(renderer, grain, pass) {
     attribute float seed;
     attribute vec3 wood;
     varying float id;
-    varying vec3 p,q;
+    varying vec3 p,q,slope;
     void main(){
-      p=position;q=wood;id=seed;
+      p=position;q=wood;id=seed;slope=normal;
       gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
     }`,
       fragmentShader: surface,
@@ -169,6 +196,7 @@ export function createGlod(renderer, grain, pass) {
     relief: { value: relief.texture },
     heat: { value: bank.texture },
     lit: { value: lit.texture },
+    blend: { value: 0 },
     draft: { value: 0 },
     exposure: { value: 1 },
   }
@@ -178,14 +206,14 @@ export function createGlod(renderer, grain, pass) {
     if (w !== relief.width || h !== relief.height) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
-      camera.fov = 20 * Math.min(1, 1.78 / camera.aspect)
+      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(0.307 / Math.max(1.02, camera.aspect)))
       camera.updateProjectionMatrix()
       relief.setSize(w, h)
       lit.setSize(w, h)
       renderer.setRenderTarget(relief)
       renderer.render(bed, camera)
     }
-    bank.advance(dt, settings.draft / 100)
+    params.blend.value = bank.advance(dt, settings.draft / 100)
     params.draft.value = settings.draft / 100
     params.exposure.value = 0.35 + settings.brightness * 0.008
     renderer.setRenderTarget(lit)

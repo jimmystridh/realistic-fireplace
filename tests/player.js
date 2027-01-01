@@ -91,6 +91,16 @@ try {
   assert.equal(await el('#scene span').innerText(), 'Glödbädd')
   await key('Space')
   const resting = await frame()
+  // Keep the firebox in frame on a 16:9 screen, clear of the controls below.
+  let inside = 0, outside = 0
+  for (let y = 110; y < 390; y++) {
+    for (let x = 0; x < 960; x++) {
+      if (resting[(y * 960 + x) * 4] < 110) continue
+      if (x < 75 || x >= 885) outside++
+      else inside++
+    }
+  }
+  assert(inside > 10000 && outside < 100, 'expected dark walls on both sides of the ember bed')
   await page.waitForTimeout(140)
   assert((await frame()).equals(resting))
   await key('l')

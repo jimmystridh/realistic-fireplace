@@ -178,6 +178,24 @@ cycle(0, 0)
 cycle(1, 1)
 console.log('Log contacts, fracture, charcoal, burnout, manual and automatic loading passed')
 
+function checkAsh() {
+  const bank = createBank(() => 0.5)
+  const sample = () => bank.sample(0, 0.64)
+  const initial = sample()
+  bank.advance(40, 0.65)
+  const settled = sample()
+  assert(settled.ash > initial.ash)
+  bank.fan()
+  bank.advance(0.75, 0.65)
+  const exposed = sample()
+  assert(
+    exposed.ash < settled.ash && exposed.heat > settled.heat && exposed.stress > settled.stress,
+  )
+  bank.advance(22, 0.65)
+  assert(sample().ash > exposed.ash)
+}
+checkAsh()
+
 function emberBurn(interval, draft) {
   function sequence() {
     let n = 1
@@ -195,9 +213,13 @@ function emberBurn(interval, draft) {
   const [log] = stack.logs
   const wet = log.zones.map((z) => z.water)
   let ignition = 0
+  let smoke = 0,
+    flicker = 0
   for (let i = 1; i <= 1100; i++) {
     if (interval && i % interval === 0) bank.fan()
     step()
+    if (!smoke && stack.stage === 'Smoking') smoke = i / 10
+    if (!flicker && log.zones.some((z) => z.pilot > 0.1)) flicker = i / 10
     if (i === 50) {
       assert(!log.carry && log.body.position.y < 0.55)
       assert(log.zones.every((z, j) => z.water < wet[j] && z.flame === 0))
@@ -209,6 +231,11 @@ function emberBurn(interval, draft) {
     }
   }
   assert(ignition > 5)
+  assert(
+    smoke > 0 && smoke < flicker && flicker < ignition,
+    JSON.stringify({ smoke, flicker, ignition }),
+  )
+  if (draft === 65) console.log({ interval, smoke, flicker, ignition })
   if (!interval && draft === 65) {
     controls.speed = 30
     let broken = false

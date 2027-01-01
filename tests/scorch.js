@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { createStack, gratePitch } from '../web/wood.js'
+import { createBank } from '../web/bank.js'
 import { createHearth, noiseVolume, randomGenerator } from '../web/hearth.js'
 import { createFluid } from '../web/fluid.js'
 import { createFronts } from '../web/fronts.js'
@@ -356,6 +357,34 @@ function checkFronts(renderer, stack, grain, fluid) {
     throw Error(`Unexpected flame pixels: ${visible} visible, ${hidden} behind wood`)
 }
 
+function checkSmoke(renderer, fluid) {
+  const bank = createBank(randomGenerator(23))
+  const stack = createStack(0, randomGenerator(19), bank)
+  const controls = { draft: 65, intensity: 73, speed: 1 }
+  stack.add()
+  fluid.feed(stack, true)
+  if (fluid.smoke) throw Error('Cold wood emitted smoke while being carried')
+  for (let i = 0; i < 180; i++) {
+    bank.advance(.1,.65)
+    stack.tick(.1,controls)
+  }
+  fluid.feed(stack, false)
+  fluid.prime(2, .73)
+  const target = renderer.getRenderTarget()
+  if (!fluid.smoke || target.texture !== fluid.smoke) throw Error('Missing smoke field')
+  const values = readField(renderer,target)
+  let rising = 0
+  for(let i=0;i<values.length;i+=4){
+    const row = Math.floor(i / 4 / target.width) % 64
+    if(row>20 && values[i]>0) rising++
+  }
+  if(rising < 20) throw Error('Expected smoke above drying wood')
+  for(const log of stack.logs) for(const zone of log.zones) zone.smoke=0
+  fluid.feed(stack,false)
+  for(let i=0;i<97;i++) fluid.advance(2+i/32,.73)
+  if(fluid.smoke) throw Error('Smoke pass still active after the plume dispersed')
+}
+
 // Read the real heat atlas before and after a fracture with no intervening
 // combustion. Only the fragment transforms should change.
 export function checkScorch() {
@@ -450,6 +479,7 @@ export function checkScorch() {
   fluid.feed(stack, false)
   const replacement = read(0, 0)
   const fresh = replacement.subarray(0, strip).every((v, i) => i % 4 !== 1 || v < 12)
+  checkSmoke(renderer, fluid)
   renderer.dispose()
   renderer.forceContextLoss()
   return { charred, ash, lost, sameSlot, fresh }

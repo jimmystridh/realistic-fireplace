@@ -21,7 +21,7 @@ Open `dist/index.html` directly in your browser. You can copy that one file to a
 
 ## Glödbädd
 
-[Open Glödbädd](https://jimmystridh.github.io/realistic-fireplace/#glodbadd) for a view of glowing charcoal inside a soot-darkened firebox. The coals stay in place as pockets of heat brighten and fade under the ash. The bed stays warm indefinitely.
+[Open Glödbädd](https://jimmystridh.github.io/realistic-fireplace/#glodbadd) for a view of glowing charcoal inside a soot-darkened firebox. The bed stays warm indefinitely.
 
 On a phone, tap the fireplace to reveal the controls. Tap **Add log** to lay a split log on the embers. Once the tongs clear, tap again to build a stack. Open **Firewood** to check the burn stage and remaining fuel across all logs. Glödbädd always refills manually.
 
@@ -53,9 +53,13 @@ For a quick look at how the wood burns, open **Firewood**, turn off **Auto refil
 | Add a log in Glödbädd | A |
 | Toggle fullscreen | F, where supported |
 
-## What changes as the fire burns
+## v3 — Living Fire
 
-In **v2**, each log has its own grain, moisture, fuel and heat history. Cracks widen as the surface chars. When a weak section breaks, the pieces keep their grain and glowing seams. Moving wood redirects the air, and small flames curl around fresh cuts.
+Ash collects on the exposed faces of the coals. Fan the bed to sweep loose ash away and reveal hot seams. As the charcoal weakens, individual pieces settle and scatter flecks of ash and sparks.
+
+Watch a fresh log at **1×**. Wisps rise from the warmer, damp sections and follow the airflow around the wood. The underside darkens and short flames can appear and die back before the wood catches. Open **Firewood** to see when the log starts smoking. Sustained fanning brings the first flickers forward.
+
+Each log has its own grain, moisture, fuel and heat history. Cracks widen as the surface chars. When a weak section breaks, the pieces keep their grain and glowing seams. Moving wood redirects the air, and small flames curl around fresh cuts.
 
 Three.js renders the hearth and a GPU fluid simulation drives the plume. Cannon handles collisions and settling. A snap in hot wood triggers a burst of sparks, a flash and a stereo pop at the same spot. Web Audio generates the sound as the fire changes.
 

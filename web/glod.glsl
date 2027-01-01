@@ -1,10 +1,12 @@
 uniform highp sampler3D grain;
+layout(location=1) out vec4 crustMap;
 varying float id;
 varying vec3 p,q,slope;
 vec4 noiseAt(vec3 v){return texture(grain,v/64.+id)-.5;}
 void main(){
     vec3 n=normalize(slope);
     if(id<0.){
+        crustMap=vec4(0.);
         bool floorFace=n.y>.5;
         bool side=abs(n.x)>.5;
         vec2 uv=side?p.zy:p.xy;
@@ -59,5 +61,7 @@ void main(){
     core+=.107-.233*shell+.128*border-.11*crack;
     core+=.18*(1.-smoothstep(-.17,.08,p.y));
     float powder=(.56*ash+.58*shell)*(.63+.32*crust.z+.28*dust.x+.36*grit.z)*(1.-cold*.78);
+    crustMap=vec4(split*2.,smoothstep(-.24,.23,lump.x+crust.r*.5),
+        clamp(.5+peel,0.,1.),clamp(.5+.65*n.y,0.,1.));
     gl_FragColor=vec4(clamp(core+.16,0.,1.),powder,clamp(p.x/5.6+.5,.01,.99),.5-p.z/3.8);
 }

@@ -1,4 +1,5 @@
 import { createBank } from './bank.js'
+import { createAsh } from './ash.js'
 import emberColor from './ember-color.glsl'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -6,8 +7,9 @@ import { randomGenerator } from './hearth.js'
 import surface from './glod.glsl'
 import glow from './glow.glsl'
 
-function charcoal(random) {
+function charcoal(random, chunks) {
   const pieces = []
+  let first = 0
   function chunk(x, y, z, r) {
     const cuts = r < 0.08 ? 3 : 7
     const geo = new T.BoxGeometry(2, 2, 2, cuts, cuts, cuts)
@@ -59,6 +61,9 @@ function charcoal(random) {
       Math.min(y, base - min.y + 0.17),
       z,
     )
+    if (y > 0.06 && r > 0.09)
+      chunks.push({ x, y, z, first, count: points.count, seed, fall: 0, wear: 0 })
+    first += points.count
     pieces.push(geo)
   }
   for (let layer = 0; layer < 3; layer++) {
@@ -114,11 +119,13 @@ function charcoal(random) {
 
 export function createGlod(renderer, grain, pass) {
   const bank = createBank(Math.random)
+  const ash = createAsh()
+  const chunks = []
   const camera = new T.PerspectiveCamera(20, 1, 0.1, 18)
   camera.position.set(0.06, 2.06, 10.1)
   camera.lookAt(0, 0.5, 0)
   const bed = new T.Mesh(
-    charcoal(randomGenerator(678)),
+    charcoal(randomGenerator(678), chunks),
     new T.ShaderMaterial({
       uniforms: { grain: { value: grain } },
       vertexShader: `
@@ -153,7 +160,7 @@ export function createGlod(renderer, grain, pass) {
   )
   occluder.scale.setScalar(0.5)
   occluder.position.y = 0.018
-  const relief = new T.WebGLRenderTarget(1, 1)
+  const relief = new T.WebGLRenderTarget(1, 1, { count: 2 })
   const lit = new T.WebGLRenderTarget(1, 1, {
     depthBuffer: false,
     generateMipmaps: true,
@@ -161,6 +168,7 @@ export function createGlod(renderer, grain, pass) {
   })
   const params = {
     relief: { value: relief.texture },
+    crustMap: { value: relief.textures[1] },
     heat: { value: bank.texture },
     lit: { value: lit.texture },
     blend: { value: 0 },
@@ -170,10 +178,39 @@ export function createGlod(renderer, grain, pass) {
   const shade = pass('#define SHADE\n' + glow, params)
   const finish = pass(emberColor + glow, params)
   let framing = 0
+  let nextScatter = 0
+  function settle(dt, sparks) {
+    if (!dt) return false
+    const positions = bed.geometry.attributes.position
+    let shifted = false
+    nextScatter -= dt
+    for (const piece of chunks) {
+      const { x, y, z, seed, first, count } = piece
+      const local = bank.sample(x * 0.5, z * 0.5)
+      if (local.air > 0.52 && nextScatter <= 0 && Math.random() < dt * local.air) {
+        ash.scatter(x, y + 0.12, z, 2 + Math.floor(local.ash * 14), sparks)
+        nextScatter = 0.09
+      }
+      if (piece.fall >= 0.075) continue
+      piece.wear += dt * local.heat * (0.12 + local.stress)
+      if (piece.wear < 2 + seed * 135) continue
+      if (!piece.fall) ash.scatter(x, y + 0.12, z, 9, sparks)
+      const drop = Math.min(0.075 - piece.fall, dt * (0.13 + 4 * piece.fall))
+      piece.fall += drop
+      for (let i = first; i < first + count; i++) {
+        positions.setY(i, positions.getY(i) - drop * (1 + 1.6 * (positions.getX(i) - x)))
+      }
+      shifted = true
+    }
+    if (shifted) positions.needsUpdate = true
+    return shifted
+  }
   function draw(dt, settings, w, h, withWood) {
+    params.blend.value = bank.advance(dt, settings.draft / 100)
+    const shifted = settle(dt, settings.sparks)
     const previous = framing
     framing = T.MathUtils.clamp(framing + (withWood ? dt : -dt) / 2.4, 0, 1)
-    if (w !== relief.width || h !== relief.height || framing !== previous) {
+    if (w !== relief.width || h !== relief.height || framing !== previous || shifted) {
       const lift = T.MathUtils.smoothstep(framing, 0, 1)
       camera.lookAt(0, 0.5 + 0.52 * lift, 0)
       renderer.setSize(w, h, false)
@@ -187,7 +224,6 @@ export function createGlod(renderer, grain, pass) {
       renderer.setRenderTarget(relief)
       renderer.render(bed, camera)
     }
-    params.blend.value = bank.advance(dt, settings.draft / 100)
     params.draft.value = settings.draft / 100
     params.exposure.value = 0.35 + settings.brightness * 0.008
     renderer.setRenderTarget(lit)
@@ -195,6 +231,7 @@ export function createGlod(renderer, grain, pass) {
     if (withWood) return
     renderer.setRenderTarget(null)
     renderer.render(finish, camera)
+    ash.draw(renderer, camera, dt, null)
     return { bed: 0.55 + 0.45 * params.draft.value, airflow: bank.airflow, fuel: 0 }
   }
   function dispose() {
@@ -203,9 +240,19 @@ export function createGlod(renderer, grain, pass) {
       mesh.material.dispose()
     }
     bank.texture.dispose()
+    ash.dispose()
     occluder.material.dispose()
     relief.dispose()
     lit.dispose()
   }
-  return { draw, bank, camera, occluder, lit: lit.texture, fan: bank.fan, dispose }
+  return {
+    draw,
+    bank,
+    camera,
+    occluder,
+    lit: lit.texture,
+    fan: bank.fan,
+    dispose,
+    drawAsh: (dt, hearth) => ash.draw(renderer, camera, dt, hearth),
+  }
 }

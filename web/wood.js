@@ -86,6 +86,8 @@ export function createStack(scene, random = Math.random, embers = null) {
           fuel: remaining + (1 - remaining) * (0.32 * (grain - 0.5)),
           temperature: remaining < 1 ? 0.96 : 0.045,
           flame: embers ? 0 : 1,
+          smoke: 0,
+          pilot: 0,
           water: remaining < 1 ? 0.03 : 0.43 + 0.34 * grain,
           grain,
         }
@@ -281,6 +283,7 @@ export function createStack(scene, random = Math.random, embers = null) {
       }
       const drive = clamp(0.19 + radiant + nearby, 0.1, 1.4)
       const localAir = embers?.sample(p.x, p.z)
+      z.pilot = 0
       if (localAir && z.flame < 1) {
         const { heat, air } = localAir
         const gap = Math.max(0, p.y - log.radius * z.width - 0.196)
@@ -298,6 +301,9 @@ export function createStack(scene, random = Math.random, embers = null) {
         )
         const pyrolysis = clamp((z.temperature - 0.49 - 0.39 * z.water) / 0.32, 0, 1)
         z.flame = pyrolysis * pyrolysis * (3 - 2 * pyrolysis)
+        const vapor = clamp((z.temperature - 0.36 - 0.24 * z.water) / 0.16, 0, 1)
+        const pulse = Math.sin(elapsed * 8.6 + log.seed * 32 + i * 2.7)
+        z.pilot = vapor * (1 - z.flame) * clamp((pulse + air * 0.9 - 0.64) * 2, 0, 1)
       }
       if (localAir && z.flame >= 1) {
         const height = Math.max(0, p.y - 0.4)
@@ -306,6 +312,12 @@ export function createStack(scene, random = Math.random, embers = null) {
       const heating = z.flame * (0.062 + 0.24 / settings.speed)
       z.water *= Math.exp(-seconds * drive * heating * 1.95)
       z.temperature = clamp(z.temperature + seconds * drive * heating * (1 - 0.64 * z.water), 0, 1)
+      const warm = clamp((z.temperature - 0.12) * 4, 0, 1)
+      z.smoke =
+        warm *
+        Math.min(1, z.water * 2.8) *
+        Math.max(0, 1 - 0.9 * z.flame * z.temperature) *
+        (0.24 + 0.76 * z.grain)
       const flux = (0.56 + 0.51 * drive) * (0.81 + 0.38 * z.grain) * (1 - 0.84 * z.water)
       z.fuel = Math.max(0, z.fuel - (seconds * rate * z.temperature * flux * z.flame) / 960)
       if (i >= zones.length * 0.23 && i <= zones.length * 0.77) {
@@ -421,6 +433,7 @@ export function createStack(scene, random = Math.random, embers = null) {
       if (!embers || !logs.size) return
       if (elapsed - lastLoad < 1.8) return 'Adding log'
       if (flamePower() > 0.08) return 'Burning'
+      if ([...logs].some((log) => log.zones.some((z) => z.smoke > 0.21))) return 'Smoking'
       if ([...logs].some((log) => log.temperature > 0.3)) return 'Heating'
       return 'Drying'
     },

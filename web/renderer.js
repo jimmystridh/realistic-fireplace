@@ -9,6 +9,7 @@ import { createFluid } from './fluid.js'
 import { createStack } from './wood.js'
 import grid from './grid.glsl'
 import flame from './fire.glsl'
+import smoke from './smoke.glsl'
 import reconstruct from './reconstruct.glsl'
 import lighting from './lighting.glsl'
 import light from './light.glsl'
@@ -42,6 +43,7 @@ export function createRenderer(canvas) {
   const emitters = new T.WebGLRenderTarget(3, 2, { depthBuffer: false })
   const irradiance = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const rays = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  const haze = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const fire = new T.WebGLRenderTarget(1, 1, {
     minFilter: T.LinearMipMapLinearFilter,
     generateMipmaps: true,
@@ -51,6 +53,8 @@ export function createRenderer(canvas) {
   const uniforms = {}
   for (const [key, value] of Object.entries({
     charcoalView: null,
+    smoke: null,
+    haze: null,
     onCoals: false,
     state: fluid.texture,
     species: fluid.species,
@@ -92,6 +96,7 @@ export function createRenderer(canvas) {
     )
   }
   const burn = pass(grid + flame),
+    traceSmoke = pass(grid + smoke),
     resolve = pass(reconstruct),
     composite = pass(grid + lighting + emberColor + light)
   const locate = pass(grid + probes),
@@ -232,8 +237,16 @@ export function createRenderer(canvas) {
     renderer.render(resolve, camera)
     renderer.setRenderTarget(irradiance)
     renderer.render(cast, camera)
+    uniforms.smoke.value = fluid.smoke
+    uniforms.haze.value = fluid.smoke ? haze.texture : null
+    if (fluid.smoke) {
+      haze.setSize(Math.ceil(fire.width / 2), Math.ceil(fire.height / 2))
+      renderer.setRenderTarget(haze)
+      renderer.render(traceSmoke, camera)
+    }
     renderer.setRenderTarget(null)
     renderer.render(composite, camera)
+    glod?.drawAsh(dt, hearth.texture)
     sparks.draw(
       renderer,
       camera,

@@ -282,7 +282,8 @@ export function createHearth(noise, sceneId, bare = false) {
       world.set(point.x, point.y * zone.width, point.z * zone.width)
       world.applyQuaternion(part.quaternion).add(part.position)
       const release =
-        zone.flame * zone.temperature ** 2 * (1 - zone.water) * Math.min(1, zone.fuel * 5)
+        (zone.flame * zone.temperature ** 2 * (1 - zone.water) + 0.64 * zone.pilot) *
+        Math.min(1, zone.fuel * 5)
       source.heat = log.carry
         ? 0
         : release *

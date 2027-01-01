@@ -14,6 +14,7 @@ attribute vec2 exhaust;
 varying vec3 world;
 varying vec2 tangent;
 varying float energy;
+varying float blueRoot;
 
 void main(){
     // Sample the earlier release at each height as the rising gas accelerates.
@@ -33,6 +34,7 @@ void main(){
     float flow=vent.w*air*(.57+.56*strength)*(.81+gas.a*.37+rising.a*.29);
     // Read the release from the same drifting pockets as the volume.
     float vapor=flow*(.65+.68*vaporFeed(grain,vent.xyz,releaseTime));
+    blueRoot=(1.-smoothstep(.01,.115,height))*(1.-smoothstep(.39,.91,vapor));
     float budget=vapor*(.65+draft.x*1.37+fold.z*.89+ripple.w*.42)-height*.96;
     float spread=smoothstep(-.09,.39,budget);
     float radius=(.028+.057*spread)*(.89+.41*fold.x+.3*ripple.x);
@@ -100,6 +102,7 @@ uniform vec2 size;
 varying vec3 world;
 varying vec2 tangent;
 varying float energy;
+varying float blueRoot;
 // Subtract the empty inner chord from the outer one. A ray grazing the
 // curved shell sees a longer path of hot soot than one crossing its middle.
 float chord(float facing){
@@ -125,6 +128,7 @@ void main(){
     float glow=path*energy*contact*mix(.078,1.4,fold);
     float hot=smoothstep(.001,.014,glow);
     vec3 color=mix(vec3(1.,.061,.006),vec3(1.,.342,.079),hot);
+    color=mix(color,vec3(.11,.18,.38),blueRoot*(1.-hot)*.92);
     gl_FragColor=vec4(sqrt(color*glow*38.),0.);
 }`
 

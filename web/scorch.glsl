@@ -39,7 +39,8 @@ void main(){
         // Rotate the rounding threshold across cells and updates. A slow burn
         // often adds less than half a byte of carbon per frame.
         float threshold=fract(dot(gl_FragCoord.xy,vec2(.754877666,.569840296))+roundingPhase);
-        float rate=burnSeconds*dry*(.008+.56*heat*heat);
+        float toast=coal*smoothstep(.12,.49,zone.b)*(1.-smoothstep(.02,.55,zone.g));
+        float rate=burnSeconds*(dry*(.008+.56*heat*heat)+.14*toast);
         float growth=(1.-prev.g)*(1.-exp(-rate));
         float carbon=prev.g+floor(growth*255.+threshold)/255.;
         float average=rate>.001 ? 1.-growth/rate : prev.g+.5*growth;

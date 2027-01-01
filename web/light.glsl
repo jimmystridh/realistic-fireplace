@@ -2,6 +2,7 @@ uniform sampler2D state, species, surface, irradiance, bedHeat;
 uniform vec3 popPoint;
 uniform bool onCoals;
 uniform sampler2D charcoalView;
+uniform sampler2D haze;
 uniform highp sampler3D grain;
 uniform float time, flash, exposure, bed;
 
@@ -47,8 +48,14 @@ void main() {
     vec2 offset=shimmer*.003*smoothstep(.03,.5,halo.r)*smoothstep(.54,.77,p.y);
     vec2 uv=p+offset;
     vec4 wood=textureLod(hearth,uv,0.);
+    float opacity=texture(haze,uv).r;
+    vec3 mist=vec3(.46,.43,.42)+vec3(.38,.16,.05)*sqrt(halo.r);
     if(onCoals && all(equal(wood.rgb,vec3(0.)))){
         vec3 base=emberColor(charcoalView,uv);
+        vec4 incident=texture(irradiance,uv);
+        float bounce=length(incident.rgb-.5);
+        base+=vec3(.41,.19,.075)*bounce*(.24+base.r);
+        base=mix(base,mist,opacity);
         vec3 firelight=hot*vec3(2.01,2.01,1.16)+glow*vec3(.095,.023,.019)+halo*vec3(.092,.029,.022);
         base+=sqrt(halo.r)*vec3(.17,.067,.028);
         gl_FragColor=vec4(sqrt(base*base+(1.-exp(-firelight*2.))*(1.-base*base))*exposure,1.);
@@ -184,5 +191,5 @@ void main() {
     vec3 veil=vec3(.133,.104,.094)*(.68+.32*bed+.19*noise.r+.15*(breath-1.));
     vec3 halation=vec3(.133,.064,.046)*sqrt(radiance(p,lod+7.7).r);
     result=(result+(veil+halation)*(1.-result))*vignette;
-    gl_FragColor=vec4(result*exposure,1.);
+    gl_FragColor=vec4(mix(result,mist,opacity)*exposure,1.);
 }

@@ -51,11 +51,14 @@ void main(){
 #endif
 
 #ifdef SOURCE
+layout(location=1) out vec4 smokeSource;
+uniform sampler2D drying;
 uniform float gratePitch;
 uniform vec4 endPorts[24];
 void main(){
     vec3 p=origin+cellPosition()*dx;
     float solid=0., release=0., endFlow=0.;
+    float fumes=0.;
     vec2 deflection=vec2(0.);
     for(int i=0;i<12;i++){
         if(i>=count) break;
@@ -97,6 +100,8 @@ void main(){
             vec3 grainPoint=wood*vec3(6.8,2.1,4.4)/64.+seeds[i];
             float seam=.73*texture(grain,grainPoint).a+.27*texture(grain,grainPoint*2.37).g;
             float pores=smoothstep(.255,.745,seam);
+            float damp=texture(drying,vec2(section/16.,(float(i)+.5)/12.)).r;
+            fumes=max(fumes,damp*surface*pores*pores*smoothstep(-.05,.08,radial.y));
             release=max(release,surface*facing*fuel.g*(.30+.87*pores*pores));
         }
     }
@@ -114,6 +119,24 @@ void main(){
     float vent=exp2(-10.*(p.z-.41)*(p.z-.41)-2.84*p.x*p.x);
     float supply=max(coals*.55,stack+release*vent*.095*(1.-smoothstep(.42,.93,p.y)));
     gl_FragColor=vec4(supply+.34*endFlow,solid,zero+clamp(deflection,vec2(-.3),vec2(.3))*deflectionScale);
+    smokeSource=vec4(fumes,0.,0.,1.);
+}
+#endif
+
+#ifdef SMOKE
+uniform sampler2D smokeSource,previousSmoke;
+void main(){
+    vec3 c=cellPosition();
+    vec4 flow=readCell(state,c);
+    vec3 v=velocity(flow);
+    v.y=max(.34,v.y);
+    vec3 back=c-v*dt/dx;
+    float density=back.y<1.?0.:interp(previousSmoke,back).r;
+    float vapor=readCell(smokeSource,c).r;
+    float feed=smoothstep(.34,.81,vaporFeed(grain,origin+c*dx,time*.53));
+    density+=vapor*feed*dt*5.;
+    density*=exp(-dt*(.83+18.*flow.a))*(1.-readCell(sources,c).g);
+    gl_FragColor=vec4(min(1.,density),0.,0.,1.);
 }
 #endif
 

@@ -16,7 +16,7 @@ export function createFluid(renderer, grain, pass) {
   const transported = target(2),
     state = target(2),
     advected = target(2),
-    sources = target(),
+    sources = target(2),
     pressure = [target(), target()]
   const heat = Array.from(
     { length: 2 },
@@ -29,11 +29,18 @@ export function createFluid(renderer, grain, pass) {
   )
   const slots = new Map()
   const profile = new T.DataTexture(new Uint8Array(MAX_PIECES * 16 * 4), 16, MAX_PIECES)
+  const drying = new T.DataTexture(new Uint8Array(MAX_PIECES * 16), 16, MAX_PIECES, T.RedFormat)
+  drying.magFilter = drying.minFilter = T.LinearFilter
+  const fumes = [target(), target()]
+  let smokeLife = 0
   profile.minFilter = profile.magFilter = T.LinearFilter
   const uniforms = { profile: { value: profile } }
   const bodies = () => Array.from({ length: MAX_PIECES }, () => new T.Vector4())
   for (const [key, value] of Object.entries({
     grain,
+    drying,
+    previousSmoke: null,
+    smokeSource: sources.textures[1],
     gratePitch,
     strips: bodies(),
     seeds: new Float32Array(MAX_PIECES),
@@ -76,6 +83,8 @@ export function createFluid(renderer, grain, pass) {
     renderer.render(shaders[name], camera)
   }
   function feed(stack, reset, pieces) {
+    const wasSmoking = smokeLife > 0
+    if (reset) smokeLife = 0
     if (reset) slots.clear()
     const active = new Set([...stack.logs].map((log) => log.trunk))
     for (const id of slots.keys()) if (!active.has(id)) slots.delete(id)
@@ -114,18 +123,25 @@ export function createFluid(renderer, grain, pass) {
       uniforms.sections.value[i] = log.zones.length
       for (const [j, z] of log.zones.entries()) {
         const offset = 4 * (16 * i + j)
+        drying.image.data[offset / 4] = Math.round(255 * z.smoke)
+        if (z.smoke > 0.01) smokeLife = 3
         profile.image.data[offset] = Math.round(255 * z.width)
         profile.image.data[offset + 2] = Math.round(255 * z.temperature * (1 - z.water))
         profile.image.data[offset + 3] = Math.round(255 * z.fuel)
         profile.image.data[offset + 1] = Math.round(
           255 *
-            Math.min(1, z.flame * z.temperature * (1 - z.water * 0.86)) *
+            Math.min(1, z.flame * z.temperature * (1 - z.water * 0.86) + 0.48 * z.pilot) *
             Math.min(1, z.fuel * 4.6),
         )
       }
       i++
     }
+    if (!wasSmoking && smokeLife > 0) {
+      renderer.setRenderTarget(fumes[0])
+      renderer.clear()
+    }
     profile.needsUpdate = true
+    drying.needsUpdate = true
     uniforms.count.value = i
     uniforms.bed.value = stack.bed * Math.min(1, stack.fuel() * 23)
     const bed = uniforms.bed.value
@@ -194,6 +210,14 @@ export function createFluid(renderer, grain, pass) {
     }
     uniforms.pressure.value = pressure[1].texture
     run('PROJECT', state)
+    if (smokeLife > 0) {
+      shaders.SMOKE ??= pass('#define SMOKE\n' + grid + solver, uniforms)
+      uniforms.state.value = state.texture
+      uniforms.previousSmoke.value = fumes[0].texture
+      run('SMOKE', fumes[1])
+      fumes.reverse()
+      smokeLife -= 1 / 32
+    }
     exposureDirty = true
   }
   // Projection finishes before the camera samples the gas. Its scratch
@@ -208,6 +232,8 @@ export function createFluid(renderer, grain, pass) {
     return pressure[0].texture
   }
   function prime(time, strength) {
+    renderer.setRenderTarget(fumes[0])
+    renderer.clear()
     renderer.setRenderTarget(state)
     renderer.setClearColor(new T.Color().setRGB(128 / 255, 128 / 255, 128 / 255), 0)
     renderer.clear()
@@ -217,6 +243,9 @@ export function createFluid(renderer, grain, pass) {
     for (let i = 32; i >= 0; i--) advance(time - i / 32, strength)
   }
   return {
+    get smoke() {
+      return smokeLife > 0 ? fumes[0].texture : null
+    },
     sources: sources.texture,
     texture: state.texture,
     species: state.textures[1],

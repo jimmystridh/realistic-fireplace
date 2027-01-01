@@ -129,7 +129,7 @@ function animate(now) {
       $('quick-add').disabled = !state.canAdd
     }
     if (!paused && !muted) {
-      mix?.firePower(state.bed, state.fuel * (state.flamePower ?? 1))
+      mix?.firePower(state.bed, state.fuel * (state.flamePower ?? 1), state.airflow)
       for (const event of state.events) mix?.impact(event)
     }
     if (dirty) {

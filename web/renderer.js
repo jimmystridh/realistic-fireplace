@@ -247,6 +247,7 @@ export function createRenderer(canvas) {
     return {
       events,
       bed: stack.bed,
+      airflow: glod?.bank.airflow,
       canAdd: stack.canAdd(),
       fuel: stack.fuel(),
       stage: stack.stage,

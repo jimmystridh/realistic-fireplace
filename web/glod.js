@@ -175,7 +175,7 @@ export function createGlod(renderer, grain, pass) {
     framing = T.MathUtils.clamp(framing + (withWood ? dt : -dt) / 2.4, 0, 1)
     if (w !== relief.width || h !== relief.height || framing !== previous) {
       const lift = T.MathUtils.smoothstep(framing, 0, 1)
-      camera.lookAt(0, 0.5 + 1.36 * lift, 0)
+      camera.lookAt(0, 0.5 + 0.52 * lift, 0)
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.fov = T.MathUtils.radToDeg(
@@ -195,7 +195,7 @@ export function createGlod(renderer, grain, pass) {
     if (withWood) return
     renderer.setRenderTarget(null)
     renderer.render(finish, camera)
-    return { bed: 0.55 + 0.45 * params.draft.value, fuel: 0, canAdd: false, events: [] }
+    return { bed: 0.55 + 0.45 * params.draft.value, airflow: bank.airflow, fuel: 0 }
   }
   function dispose() {
     for (const mesh of [bed, shade, finish]) {

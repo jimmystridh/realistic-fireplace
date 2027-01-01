@@ -97,6 +97,16 @@ export function mixer(ctx) {
     channels[name] = channel
   }
   draftGain.connect(channels.rumble)
+  const emberGain = ctx.createGain()
+  emberGain.gain.value = 0
+  emberGain.connect(channels.rumble)
+  // Let the air through the coals sit above the low chimney rumble.
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = 980
+  band.Q.value = 0.64
+  band.connect(emberGain)
+  let airflow
   const bank = [
     Array.from({ length: 44 }, () => brokenWood(ctx, false)),
     Array.from({ length: 26 }, () => brokenWood(ctx, true)),
@@ -142,6 +152,7 @@ export function mixer(ctx) {
     const source = ctx.createBufferSource()
     source.buffer = buffer
     source.connect(draftGain)
+    source.connect(band)
     source.start(time)
   }
   function snap(time, big, x, level) {
@@ -181,19 +192,29 @@ export function mixer(ctx) {
       bed(bedTime)
       bedTime += 1.5
     }
-    const rate =
-      settings.scene === GLÖDBÄDD
-        ? 0.042 + settings.draft * 0.001
-        : (0.42 + settings.intensity * 0.009) * (settings.scene ? 1.26 : 1)
+    const ember = settings.scene === GLÖDBÄDD
+    const rate = ember
+      ? 0.24 + settings.draft * 0.002 + 0.65 * (airflow ?? 0)
+      : (0.42 + settings.intensity * 0.009) * (settings.scene ? 1.26 : 1)
     while (nextTick < until) {
       if (rand() < 0.06) activity = 0.17 + rand() * 1.82
-      snap(nextTick, false, bipolar(), 0.0016 + rand() ** 6 * 0.096)
+      snap(
+        nextTick,
+        false,
+        bipolar(),
+        ember ? 0.018 + rand() ** 4 * 0.18 : 0.0016 + rand() ** 6 * 0.096,
+      )
       nextTick += 0.004 - Math.log(1 - rand()) / (rate * activity * 31)
     }
   }
   let previousPower = -1
-  function firePower(bed, fuel) {
-    const value = Math.min(1, fuel * 10 + 0.22 * bed)
+  function firePower(bed, fuel, flow) {
+    const coals = flow !== undefined
+    if (flow !== airflow) {
+      airflow = flow
+      emberGain.gain.setTargetAtTime(coals ? 16 + 46 * flow : 0, ctx.currentTime, 0.09)
+    }
+    const value = Math.min(1, fuel * 10 + (coals ? 0.76 : 0.22) * bed)
     if (Math.abs(value - previousPower) < 0.01 && value !== 0) return
     if (value === previousPower) return
     previousPower = value

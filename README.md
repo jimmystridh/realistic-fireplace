@@ -27,7 +27,9 @@ On a phone, tap the fireplace to reveal the controls. Tap **Add log** to lay a s
 
 On desktop, use **Firewood → Add log** or press **A**. Tap **Fan coals**, use the wind button or press **L** for each gust. The coals brighten immediately. Repeated fanning helps fresh wood catch a little sooner, but it still needs time to dry. Adjust **Draft** for steady airflow and **Flames** for fire intensity.
 
-Burning logs heat nearby wood. Once a section catches, it uses the same combustion and flame simulation as Oak Hearth. The view widens as you add wood and returns to the ember bed after the last pieces burn away.
+Tap the speaker to hear the coals crackle even before you add wood. Fanning raises the sound of air moving through the bed. Use **Low roar** and **Crackle** to balance the two sounds.
+
+The tongs place the first log toward the back so the glowing coals stay in view. Burning logs heat nearby wood. Once a section catches, it uses the same combustion and flame simulation as Oak Hearth.
 
 ## Try a fast burn
 

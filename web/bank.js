@@ -15,6 +15,7 @@ export function createBank(random) {
   const pores = Float32Array.from(air, () => 0.35 + random() * 0.65)
   const gusts = []
   let delay = 0,
+    airflow = 0,
     lag = 0
   function fan() {
     const center = width * (0.41 + 0.18 * random())
@@ -54,7 +55,9 @@ export function createBank(random) {
         }
     }
     while (gusts.length && gusts[0].strength < 0.016) gusts.shift()
+    let flow = 0
     for (let i = 0; i < cells; i++) {
+      flow += Math.min(1, air[i])
       const x = i % width
       const diffusion =
         (x ? heat[i - 1] : heat[i]) +
@@ -72,12 +75,16 @@ export function createBank(random) {
       data[2 * i + 1] = Math.round(255 * Math.min(1, next[i]))
     }
     ;[heat, next] = [next, heat]
+    airflow = Math.min(1, (4 * flow) / cells)
     texture.needsUpdate = true
   }
   for (let i = 0; i < 150; i++) tick()
   return {
     texture,
     fan,
+    get airflow() {
+      return airflow
+    },
     sample(x, z) {
       const col = T.MathUtils.clamp(Math.floor(width * (0.5 + x / 2.8)), 0, width - 1)
       const row = T.MathUtils.clamp(Math.floor(depth * (0.5 - z / 1.9)), 0, depth - 1)

@@ -225,7 +225,9 @@ const quiet = emberBurn(0, 65)
 const fanned = emberBurn(40, 65)
 const rapid = emberBurn(2, 65)
 const low = emberBurn(0, 0)
-assert(rapid > quiet * 0.75 && rapid < fanned && fanned < quiet && quiet < low)
+assert(
+  rapid > quiet * 0.45 && rapid < quiet * 0.8 && rapid < fanned && fanned < quiet && quiet < low,
+)
 console.log(
   'Glödbädd ignition in seconds, rapid, occasional, quiet and low draft',
   rapid,

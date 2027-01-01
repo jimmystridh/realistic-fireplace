@@ -205,7 +205,7 @@ export function createStack(scene, random = Math.random, embers = null) {
       height: height + radius + 0.19,
       duration: 0.76 + 0.25 * random(),
       targetX: (random() - 0.5) * 0.37,
-      targetZ: (random() - 0.5) * 0.35,
+      targetZ: (random() - 0.5) * 0.35 - (embers && logs.size === 1 ? 0.19 : 0),
       slope: (random() - 0.5) * 0.18,
       yaw: (random() - 0.5) * 0.51,
     }
@@ -286,7 +286,7 @@ export function createStack(scene, random = Math.random, embers = null) {
         const gap = Math.max(0, p.y - log.radius * z.width - 0.196)
         const contact = Math.exp(-5 * gap - 0.8 * p.x * p.x)
         // The surface flashes bright, but only part of that heat reaches the wet core.
-        const oxygen = 0.52 + 0.0067 * settings.draft + 0.085 * air
+        const oxygen = 0.52 + 0.0067 * settings.draft + 0.48 * air
         const drying = contact * (0.86 + 0.19 * Math.min(1, heat)) * oxygen + 6 * nearby
         const neighbors = ((previousFlames[i - 1] ?? 0) + (previousFlames[i + 1] ?? 0)) * 0.5
         z.water *= Math.exp(-seconds * 0.055 * drying)

@@ -217,6 +217,23 @@ try {
       )
   }
   console.log('Independent stereo layers and silent mix passed')
+  const [restingBed, gust, mutedBed] = await page.evaluate(async () => {
+    async function render(flow, volume) {
+      audioSeed = 31
+      const ctx = new OfflineAudioContext(2, 96000, 48000)
+      const audio = engine.mixer(ctx)
+      const settings = { scene: 2, draft: 65, volume, rumble: 64, crackle: 83, pops: 73 }
+      audio.update(settings)
+      audio.plume(0.03)
+      audio.firePower(0.84, 0, flow)
+      audio.schedule(settings, 2)
+      const samples = (await ctx.startRendering()).getChannelData(0).subarray(48000)
+      return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length)
+    }
+    return [await render(0.08, 86), await render(0.45, 86), await render(1, 0)]
+  })
+  assert(restingBed > 0.002 && gust > 1.25 * restingBed && mutedBed === 0)
+  console.log('Bare coals, fanned coals and muted coals RMS', restingBed, gust, mutedBed)
   await key('Space')
   const scorch = await build({
     entryPoints: ['tests/scorch.js'],

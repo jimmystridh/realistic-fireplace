@@ -1,3 +1,4 @@
+import { GLÖDBÄDD } from './scenes.js'
 const rand = Math.random
 const bipolar = () => rand() * 2 - 1
 
@@ -62,7 +63,8 @@ function reflections(ctx) {
       if (t > 0.012) samples[i] = 0.016 * diffuse * Math.exp(-t * 14)
     }
     for (const t of [0.0032, 0.0057, 0.0103, 0.0168, 0.022, 0.031, 0.045])
-      samples[Math.floor((t + rand() * 0.0012) * ctx.sampleRate)] = bipolar() * 0.19 * Math.exp(-t * 32)
+      samples[Math.floor((t + rand() * 0.0012) * ctx.sampleRate)] =
+        bipolar() * 0.19 * Math.exp(-t * 32)
   }
   return ir
 }
@@ -179,7 +181,10 @@ export function mixer(ctx) {
       bed(bedTime)
       bedTime += 1.5
     }
-    const rate = (0.42 + settings.intensity * 0.009) * (settings.scene ? 1.26 : 1)
+    const rate =
+      settings.scene === GLÖDBÄDD
+        ? 0.042 + settings.draft * 0.001
+        : (0.42 + settings.intensity * 0.009) * (settings.scene ? 1.26 : 1)
     while (nextTick < until) {
       if (rand() < 0.06) activity = 0.17 + rand() * 1.82
       snap(nextTick, false, bipolar(), 0.0016 + rand() ** 6 * 0.096)

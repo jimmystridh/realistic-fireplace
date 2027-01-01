@@ -58,7 +58,10 @@ try {
   assert(await el('#add').evaluate((node) => node === document.activeElement))
   const before = await el('#percent').textContent()
   await key('Enter')
-  await page.waitForFunction((old) => document.querySelector('#percent').textContent !== old, before)
+  await page.waitForFunction(
+    (old) => document.querySelector('#percent').textContent !== old,
+    before,
+  )
   assert(parseInt(await el('#percent').textContent()) > parseInt(before))
   await el('#wood').click()
   await el('#auto').click()
@@ -66,13 +69,40 @@ try {
   await el('[data-speed="30"]').click()
   await key('Escape')
   await el('#scene').click()
-  await el('#scenes button').last().click()
+  await el('#scenes button').nth(1).click()
   assert.equal(await el('#scene span').innerText(), 'Silver Birch')
   await page.reload()
   assert.equal(await slider.inputValue(), '78')
   assert.equal(await el('#scene span').innerText(), 'Silver Birch')
   assert.equal(await el('[data-speed="30"]').getAttribute('aria-pressed'), 'true')
   assert.equal(await el('#auto').getAttribute('aria-checked'), 'false')
+  await el('#scene').click()
+  await el('#scenes button').last().click()
+  assert.equal(await el('#scene span').innerText(), 'Glödbädd')
+  assert((await el('#fan').isVisible()) && (await el('#wood').isHidden()))
+  await el('#adjust').click()
+  const draft = el('input[name=draft]')
+  assert((await draft.isVisible()) && (await el('input[name=intensity]').isHidden()))
+  await draft.focus()
+  await key('ArrowRight')
+  await key('Escape')
+  await page.reload()
+  assert.equal(await draft.inputValue(), '70')
+  assert.equal(await el('#scene span').innerText(), 'Glödbädd')
+  await key('Space')
+  const resting = await frame()
+  await page.waitForTimeout(140)
+  assert((await frame()).equals(resting))
+  await key('l')
+  await page.waitForTimeout(950)
+  const glowing = await frame()
+  let brightened = 0
+  for (let i = 0; i < glowing.length; i += 4) if (glowing[i] - resting[i] > 30) brightened++
+  assert(brightened > 1000, 'expected a wave of glowing coals after fanning')
+  await el('#scene').click()
+  await el('#scenes button').first().click()
+  assert((await el('#wood').isVisible()) && (await el('#fan').isHidden()))
+  await page.waitForFunction(() => parseInt(document.querySelector('#percent').textContent) > 0)
   await page.setViewportSize({ width: 390, height: 844 })
   await el('#adjust').click()
   const rect = await el('#mix').boundingBox()
@@ -117,7 +147,14 @@ try {
       const ctx = new OfflineAudioContext(2, 96000, 48000)
       const audio = engine.mixer(ctx)
       const channel = name === 'lowDraft' ? 'rumble' : name
-      const settings = { intensity: 73, volume: 100, rumble: 0, crackle: 0, pops: 0, [channel]: 100 }
+      const settings = {
+        intensity: 73,
+        volume: 100,
+        rumble: 0,
+        crackle: 0,
+        pops: 0,
+        [channel]: 100,
+      }
       audio.update(settings)
       audio.plume(name === 'lowDraft' ? 0 : 0.5)
       audio.schedule(settings, 2)
@@ -135,7 +172,8 @@ try {
       return { peak, difference }
     }, name)
     if (name === 'lowDraft') lowDraft = stats.peak
-    if (name === 'rumble') assert(stats.peak > lowDraft * 2, 'a stronger plume should raise the roar')
+    if (name === 'rumble')
+      assert(stats.peak > lowDraft * 2, 'a stronger plume should raise the roar')
     if (name === 'silent') assert.equal(stats.peak, 0)
     else
       assert(

@@ -1,3 +1,5 @@
+import { GLÖDBÄDD } from './scenes.js'
+import { createGlod } from './glod.js'
 import { createFronts } from './fronts.js'
 import * as T from 'three'
 import { createHearth, noiseVolume } from './hearth.js'
@@ -11,8 +13,6 @@ import lighting from './lighting.glsl'
 import light from './light.glsl'
 import probes from './probes.glsl'
 import shadows from './shadows.glsl'
-
-export const scenes = ['Oak Hearth', 'Silver Birch']
 
 const vertexShader = `
 varying vec2 screen;
@@ -94,7 +94,7 @@ export function createRenderer(canvas) {
   const locate = pass(grid + probes),
     cast = pass(grid + lighting + shadows)
   const sparks = createSparks(hearth.texture, fluid, pass)
-  let fronts
+  let fronts, glod
   let flash = 0,
     gasTime = 0
   let current = -1,
@@ -106,7 +106,24 @@ export function createRenderer(canvas) {
     burnAge = 0
   function draw(time, settings, quality) {
     const changed = current !== settings.scene
+    if (settings.scene === GLÖDBÄDD) {
+      if (changed) {
+        model?.dispose()
+        model = stack = null
+        hearth.setSize(1, 1)
+        fire.setSize(1, 1)
+        rays.setSize(1, 1)
+        current = settings.scene
+        previousTime = time
+        glod ??= createGlod(renderer, grain, pass)
+      }
+      const dt = time - previousTime
+      previousTime = time
+      return glod.draw(dt, settings, canvas.width, canvas.height)
+    }
     if (changed) {
+      glod?.dispose()
+      glod = undefined
       stack = createStack(settings.scene)
       model?.dispose()
       model = createHearth(grain, settings.scene)
@@ -150,14 +167,20 @@ export function createRenderer(canvas) {
     const { scene, brightness } = settings
     const w = canvas.width,
       h = canvas.height
-    const resized = w !== hearth.width || h !== hearth.height
+    const resized = changed || w !== hearth.width || h !== hearth.height
     if (resized) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.fov = 29.6 * Math.min(1, 16 / 9 / camera.aspect)
       camera.updateProjectionMatrix()
-      uniforms.inverseView.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
-      uniforms.viewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      uniforms.inverseView.value.multiplyMatrices(
+        camera.matrixWorld,
+        camera.projectionMatrixInverse,
+      )
+      uniforms.viewProjection.value.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      )
       hearth.setSize(w, h)
     }
     if (heated || resized) {
@@ -192,11 +215,13 @@ export function createRenderer(canvas) {
     sparks.draw(renderer, camera, dt, settings, stack, events, changed, gasDelta)
     return { events, bed: stack.bed, canAdd: stack.canAdd(), fuel: stack.fuel() }
   }
-  draw.add = () => stack.add()
+  draw.add = () => stack?.add()
+  draw.fan = () => glod?.fan()
   // Sample the six light probes for sound without stalling the animation.
   const samples = new Uint8Array(24)
   let reading = false
   draw.samplePlume = async () => {
+    if (current === GLÖDBÄDD) return 0.03
     if (reading) return
     reading = true
     const source = stack

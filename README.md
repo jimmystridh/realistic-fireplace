@@ -19,6 +19,12 @@ npm run build
 
 Open `dist/index.html` directly in your browser. You can copy that one file to another computer and play it offline. GitHub Pages publishes the same file on each push to `main`.
 
+## Glödbädd
+
+[Open Glödbädd](https://jimmystridh.github.io/realistic-fireplace/#glodbadd) for a close view of a bed of glowing charcoal. The coals stay in place as pockets of heat brighten and fade under the ash. The bed stays warm indefinitely.
+
+Use the wind button or press **L** to fan the coals. Adjust **Draft** to change how much air reaches the bed between gusts. Switch back to **Oak Hearth** or **Silver Birch** for a wood fire.
+
 ## Try a fast burn
 
 For a quick look at how the wood burns, open **Firewood**, turn off **Auto refill** and select **30×**. Watch the logs char, split and settle as the fire dies down. Press **L** to add a log and rekindle the coals. The faster setting speeds up the burn while gravity and airflow keep their usual pace.
@@ -37,7 +43,7 @@ For a quick look at how the wood burns, open **Firewood**, turn off **Auto refil
 | Close a panel | Back, Escape or Backspace |
 | Pause or resume | Space or Play/Pause |
 | Toggle sound | M |
-| Add a log | L |
+| Add a log or fan the coals in Glödbädd | L |
 | Toggle fullscreen | F, where supported |
 
 ## What changes as the fire burns

@@ -1,11 +1,13 @@
 import './style.css'
-import { createRenderer, scenes } from './renderer.js'
+import { GLÖDBÄDD, scenes } from './scenes.js'
+import { createRenderer } from './renderer.js'
 import { mixer } from './audio.js'
 
 const $ = (id) => document.getElementById(id)
 const canvas = document.querySelector('canvas')
 const defaults = {
   intensity: 73,
+  draft: 65,
   brightness: 83,
   sparks: 48,
   volume: 86,
@@ -18,16 +20,18 @@ try {
   const saved = JSON.parse(localStorage.fireplaces)
   for (const key of Object.keys(settings)) {
     if (key === 'speed' && ![1, 5, 30].includes(saved[key])) continue
-    const limit = key === 'scene' || key === 'auto' ? 1 : 100
+    const limit = key === 'scene' ? scenes.length - 1 : key === 'auto' ? 1 : 100
     if (Number.isInteger(saved[key]) && saved[key] >= 0 && saved[key] <= limit)
       settings[key] = saved[key]
   }
 } catch {}
+if (location.hash === '#glodbadd') settings.scene = GLÖDBÄDD
 const icons = {
   play: '<path fill="currentColor" d="M6 4v16l13-8z"/>',
   pause: '<path stroke-width="3.5" d="M8 5v14m8-14v14"/>',
   muted: '<path d="M11 4 5.7 9H2v6h3.7l5.3 5zM16 9l6 6m0-6-6 6"/>',
   sound: '<path d="M11 4 5.7 9H2v6h3.7l5.3 5zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+  fan: '<path d="M2 7h12a3 3 0 1 0-3-3M4 12h15a3 3 0 1 0-3-3M2 17h11a3 3 0 1 1-3 3"/>',
   wood: '<ellipse cx="6" cy="15.5" rx="3.7" ry="5.1"/><path d="m4.5 10.8 11-6.8c4.8-2.6 8.7 6.7 4.7 9.5L8.1 19.8M12 10l5-3M13 14l4-2.4M6 15v1"/>',
   adjust:
     '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
@@ -42,7 +46,7 @@ function icon(id, name, label) {
 }
 icon('play', 'pause')
 icon('sound', 'muted')
-for (const id of ['timer', 'adjust', 'full', 'wood']) icon(id, id)
+for (const id of ['timer', 'adjust', 'full', 'wood', 'fan']) icon(id, id)
 
 const grateCapacity = 0.37
 let reserve = -1
@@ -196,7 +200,13 @@ setInterval(() => {
 }, 110)
 
 function sync() {
+  const coals = settings.scene === GLÖDBÄDD
+  $('wood').hidden = coals
+  $('fan').hidden = !coals
+  canvas.setAttribute('aria-label', coals ? 'Glowing charcoal bed' : 'Wood fire rendered in 3D')
   document.querySelectorAll('input').forEach((input) => {
+    if (['draft', 'intensity', 'sparks'].includes(input.name))
+      input.parentElement.hidden = input.name === 'draft' ? !coals : coals
     const value = settings[input.name]
     input.value = value
     input.style.setProperty('--value', value + '%')
@@ -205,7 +215,9 @@ function sync() {
   $('auto').setAttribute('aria-checked', !!settings.auto)
   document
     .querySelectorAll('[data-speed]')
-    .forEach((button) => button.setAttribute('aria-pressed', +button.dataset.speed === settings.speed))
+    .forEach((button) =>
+      button.setAttribute('aria-pressed', +button.dataset.speed === settings.speed),
+    )
   $('scene').querySelector('span').textContent = scenes[settings.scene]
   document
     .querySelectorAll('#scenes button')
@@ -218,6 +230,7 @@ function sync() {
 }
 for (const [key, text] of Object.entries({
   intensity: 'Flames',
+  draft: 'Draft',
   brightness: 'Brightness',
   sparks: 'Sparks',
   volume: 'Volume',
@@ -240,13 +253,18 @@ for (const [key, text] of Object.entries({
   }
   $(sound ? 'layers' : 'fire').append(label)
 }
-function addLog() {
+function tendFire() {
+  if (settings.scene === GLÖDBÄDD) {
+    draw?.fan()
+    if (paused) togglePlay()
+    return
+  }
   if (!draw?.add()) return
   dirty = true
   if (paused) togglePlay()
   closePanel()
 }
-$('add').onclick = addLog
+$('fan').onclick = $('add').onclick = tendFire
 $('auto').onclick = () => {
   settings.auto = 1 - settings.auto
   sync()
@@ -264,6 +282,7 @@ $('reset').onclick = () => {
 document.querySelectorAll('#scenes button').forEach(
   (el, i) =>
     (el.onclick = () => {
+      if (location.hash === '#glodbadd' && i !== GLÖDBÄDD) location.hash = ''
       settings.scene = i
       sync()
       closePanel()
@@ -291,7 +310,9 @@ $('full').hidden =
   !!window.tizen ||
   (location.protocol === 'https:' && location.hostname === 'fireplaces.local')
 $('full').onclick = () =>
-  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen()
 document.onfullscreenchange = () =>
   icon(
     'full',
@@ -331,7 +352,10 @@ for (const button of document.querySelectorAll('[aria-controls]')) {
     panel.hidden = false
     opener.setAttribute('aria-expanded', 'true')
     if (document.body.classList.contains('keyboard'))
-      (panel.querySelector('#add,[aria-pressed=true],input') || panel.querySelector('button')).focus()
+      (
+        panel.querySelector('#add,[aria-pressed=true],label:not([hidden]) input') ||
+        panel.querySelector('button')
+      ).focus()
     reveal()
   }
 }
@@ -375,7 +399,7 @@ document.addEventListener('keydown', (e) => {
     return
   }
   reveal()
-  if ((key === 'l' || key === 'L') && !e.repeat) addLog()
+  if ((key === 'l' || key === 'L') && !e.repeat) tendFire()
   if (key === 'm' || key === 'M') toggleSound()
   if (key === 'f' || key === 'F') {
     if (!$('full').hidden) $('full').click()
@@ -400,7 +424,9 @@ document.addEventListener('keydown', (e) => {
     return
   }
   const items = Array.from(
-    (panel || document.querySelector('nav')).querySelectorAll('button:not([hidden]),input'),
+    (panel || document.querySelector('nav')).querySelectorAll(
+      'button:not([hidden]),label:not([hidden]) input',
+    ),
   )
   const index = items.indexOf(focus)
   items[index < 0 ? 0 : (index + delta + items.length) % items.length].focus()

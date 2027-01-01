@@ -113,7 +113,13 @@ function animate(now) {
       $('percent').textContent = percent + '%'
     }
     const add = $('add')
-    const caption = state.canAdd ? 'Add log' : (state.stage ?? 'Grate full')
+    const status = state.stage ? state.stage + ' · Wood remaining' : 'Wood remaining'
+    if ($('wood-status').textContent !== status) $('wood-status').textContent = status
+    const caption = state.canAdd
+      ? 'Add log'
+      : state.stage === 'Adding log'
+        ? state.stage
+        : 'Grate full'
     if (add.textContent !== caption) {
       add.textContent = caption
       logLabel.textContent = caption
@@ -228,7 +234,7 @@ function sync() {
   canvas.setAttribute('aria-label', coals ? 'Glowing charcoal bed' : 'Wood fire rendered in 3D')
   document.querySelectorAll('input').forEach((input) => {
     if (['draft', 'intensity'].includes(input.name))
-      input.parentElement.hidden = input.name === 'draft' ? !coals : coals
+      input.parentElement.hidden = input.name === 'draft' && !coals
     const value = settings[input.name]
     input.value = value
     input.style.setProperty('--value', value + '%')

@@ -23,9 +23,11 @@ Open `dist/index.html` directly in your browser. You can copy that one file to a
 
 [Open Glödbädd](https://jimmystridh.github.io/realistic-fireplace/#glodbadd) for a view of glowing charcoal inside a soot-darkened firebox. The coals stay in place as pockets of heat brighten and fade under the ash. The bed stays warm indefinitely.
 
-On a phone, tap the fireplace to reveal the controls. Tap **Add log** to lay a split log on the embers, then tap **Fan coals** for each gust. The log button shows when the wood is drying, heating or burning. Open **Firewood** to check the remaining fuel. When the log burns away, the bed stays hot for the next one. Glödbädd always refills manually.
+On a phone, tap the fireplace to reveal the controls. Tap **Add log** to lay a split log on the embers. Once the tongs clear, tap again to build a stack. Open **Firewood** to check the burn stage and remaining fuel across all logs. Glödbädd always refills manually.
 
-On desktop, use **Firewood → Add log** or press **A**. Use the wind button or press **L** to fan the coals. A gust can help the wood catch sooner and brighten the flames once it’s burning. Adjust **Draft** to change the airflow between gusts.
+On desktop, use **Firewood → Add log** or press **A**. Tap **Fan coals**, use the wind button or press **L** for each gust. The coals brighten immediately. Repeated fanning helps fresh wood catch a little sooner, but it still needs time to dry. Adjust **Draft** for steady airflow and **Flames** for fire intensity.
+
+Burning logs heat nearby wood. Once a section catches, it uses the same combustion and flame simulation as Oak Hearth. The view widens as you add wood and returns to the ember bed after the last pieces burn away.
 
 ## Try a fast burn
 
@@ -45,7 +47,7 @@ For a quick look at how the wood burns, open **Firewood**, turn off **Auto refil
 | Close a panel | Back, Escape or Backspace |
 | Pause or resume | Space or Play/Pause |
 | Toggle sound | M |
-| Add a log or fan the coals in Glödbädd | L |
+| Fan coals in Glödbädd or add a log in the other scenes | L |
 | Add a log in Glödbädd | A |
 | Toggle fullscreen | F, where supported |
 

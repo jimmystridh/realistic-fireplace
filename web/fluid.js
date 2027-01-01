@@ -119,7 +119,7 @@ export function createFluid(renderer, grain, pass) {
         profile.image.data[offset + 3] = Math.round(255 * z.fuel)
         profile.image.data[offset + 1] = Math.round(
           255 *
-            Math.min(1, z.flame ?? z.temperature * (1 - z.water * 0.86)) *
+            Math.min(1, z.flame * z.temperature * (1 - z.water * 0.86)) *
             Math.min(1, z.fuel * 4.6),
         )
       }
@@ -129,7 +129,7 @@ export function createFluid(renderer, grain, pass) {
     uniforms.count.value = i
     uniforms.bed.value = stack.bed * Math.min(1, stack.fuel() * 23)
     const bed = uniforms.bed.value
-    uniforms.bed.value *= stack.coalVapor ?? 1
+    uniforms.bed.value *= Math.min(1, stack.flamePower ?? 1)
     run('SOURCE', sources)
     uniforms.bed.value = bed
   }

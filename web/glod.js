@@ -169,11 +169,18 @@ export function createGlod(renderer, grain, pass) {
   }
   const shade = pass('#define SHADE\n' + glow, params)
   const finish = pass(emberColor + glow, params)
+  let framing = 0
   function draw(dt, settings, w, h, withWood) {
-    if (w !== relief.width || h !== relief.height) {
+    const previous = framing
+    framing = T.MathUtils.clamp(framing + (withWood ? dt : -dt) / 2.4, 0, 1)
+    if (w !== relief.width || h !== relief.height || framing !== previous) {
+      const lift = T.MathUtils.smoothstep(framing, 0, 1)
+      camera.lookAt(0, 0.5 + 1.36 * lift, 0)
       renderer.setSize(w, h, false)
       camera.aspect = w / h
-      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(0.381 / Math.max(1.32, camera.aspect)))
+      camera.fov = T.MathUtils.radToDeg(
+        2 * Math.atan((0.381 + 0.045 * lift) / Math.max(1.32, camera.aspect)),
+      )
       camera.updateProjectionMatrix()
       relief.setSize(w, h)
       lit.setSize(w, h)

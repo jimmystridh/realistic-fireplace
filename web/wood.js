@@ -42,6 +42,7 @@ export function createStack(scene, random = Math.random, embers = null) {
   let serial = 0,
     elapsed = 0,
     lastLoad = -10,
+    peakLoad = 0,
     bed = 1
   const charcoal = createCharcoal(world, random)
   function barrier(x, y, z, w, h, d, collisionFilterMask = -1) {
@@ -84,7 +85,7 @@ export function createStack(scene, random = Math.random, embers = null) {
         return {
           fuel: remaining + (1 - remaining) * (0.32 * (grain - 0.5)),
           temperature: remaining < 1 ? 0.96 : 0.045,
-          flame: embers ? 0 : undefined,
+          flame: embers ? 0 : 1,
           water: remaining < 1 ? 0.03 : 0.43 + 0.34 * grain,
           grain,
         }
@@ -176,7 +177,6 @@ export function createStack(scene, random = Math.random, embers = null) {
   }
   function canAdd() {
     return (
-      (!embers || !logs.size) &&
       elapsed - lastLoad >= 1.8 &&
       logs.size < 8 &&
       fuel() < 0.305 &&
@@ -209,6 +209,7 @@ export function createStack(scene, random = Math.random, embers = null) {
       slope: (random() - 0.5) * 0.18,
       yaw: (random() - 0.5) * 0.51,
     }
+    peakLoad = Math.max(peakLoad, fuel())
     lastLoad = elapsed
     bed = Math.max(bed, 0.38)
     return true
@@ -257,7 +258,7 @@ export function createStack(scene, random = Math.random, embers = null) {
   function burn(log, seconds, settings) {
     const { body, zones, length } = log
     const axis = body.quaternion.vmult(along)
-    const intensity = embers ? settings.draft : settings.intensity
+    const intensity = settings.intensity
     const rate =
       ((0.38 + 0.0086 * intensity) * (scene ? 1.18 : 1) * (log.fragment ? 1.58 : 1) * 0.203) /
       log.radius
@@ -268,50 +269,45 @@ export function createStack(scene, random = Math.random, embers = null) {
       const z = zones[i]
       const transport = ((i + 0.5) / zones.length - 0.5) * length
       const p = body.position.vadd(axis.scale(transport))
-      if (embers) {
-        const { heat, air } = embers.sample(p.x, p.z)
+      const radiant =
+        bed * Math.exp(-0.72 * p.x ** 2 - 0.68 * p.z ** 2 - 1.6 * Math.max(0, p.y - 0.27))
+      let nearby = 0
+      for (const other of logs) {
+        if (other === log || other.carry) continue
+        const local = other.body.pointToLocalFrame(p)
+        const end = Math.max(0, Math.abs(local.x) - other.length / 2)
+        const distance = end * end + local.y ** 2 + local.z ** 2
+        nearby += (0.32 * other.temperature ** 3) / (1 + 7 * distance)
+      }
+      const drive = clamp(0.19 + radiant + nearby, 0.1, 1.4)
+      const localAir = embers?.sample(p.x, p.z)
+      if (localAir && z.flame < 1) {
+        const { heat, air } = localAir
         const gap = Math.max(0, p.y - log.radius * z.width - 0.196)
         const contact = Math.exp(-5 * gap - 0.8 * p.x * p.x)
-        const oxygen = 0.52 + (0.67 * settings.draft) / 100 + 1.35 * air
-        const drying = contact * (0.24 + heat * 1.6) * oxygen
+        // The surface flashes bright, but only part of that heat reaches the wet core.
+        const oxygen = 0.52 + 0.0067 * settings.draft + 0.085 * air
+        const drying = contact * (0.86 + 0.19 * Math.min(1, heat)) * oxygen + 6 * nearby
         const neighbors = ((previousFlames[i - 1] ?? 0) + (previousFlames[i + 1] ?? 0)) * 0.5
         z.water *= Math.exp(-seconds * 0.055 * drying)
-        const input = 0.025 * drying + 0.008 * heat + 0.065 * neighbors
+        const input = 0.025 * drying + 0.003 + 0.065 * neighbors
         z.temperature = clamp(
           z.temperature + seconds * (input * (1 - 0.78 * z.water) - 0.007 * z.temperature),
           0,
           1,
         )
-        // Wet sections need more heat before they can sustain a flame.
         const pyrolysis = clamp((z.temperature - 0.49 - 0.39 * z.water) / 0.32, 0, 1)
-        z.flame = pyrolysis * pyrolysis * (3 - 2 * pyrolysis) * Math.min(1.35, oxygen)
-        z.fuel = Math.max(
-          0,
-          z.fuel -
-            (seconds * rate * (0.035 * z.temperature + z.flame) * (0.8 + 0.4 * z.grain)) / 960,
-        )
-      } else {
-        const radiant =
-          bed * Math.exp(-0.72 * p.x ** 2 - 0.68 * p.z ** 2 - 1.6 * Math.max(0, p.y - 0.27))
-        let exposure = radiant
-        for (const other of logs) {
-          if (other === log) continue
-          const local = other.body.pointToLocalFrame(p)
-          const end = Math.max(0, Math.abs(local.x) - other.length / 2)
-          const distance = end * end + local.y ** 2 + local.z ** 2
-          exposure += (0.32 * other.temperature ** 3) / (1 + 7 * distance)
-        }
-        const drive = clamp(0.19 + exposure, 0.1, 1.4)
-        const heating = 0.062 + 0.24 / settings.speed
-        z.water *= Math.exp(-seconds * drive * heating * 1.95)
-        z.temperature = clamp(
-          z.temperature + seconds * drive * heating * (1 - 0.64 * z.water),
-          0,
-          1,
-        )
-        const flux = (0.56 + 0.51 * drive) * (0.81 + 0.38 * z.grain) * (1 - 0.84 * z.water)
-        z.fuel = Math.max(0, z.fuel - (seconds * rate * z.temperature * flux) / 960)
+        z.flame = pyrolysis * pyrolysis * (3 - 2 * pyrolysis)
       }
+      if (localAir && z.flame >= 1) {
+        const height = Math.max(0, p.y - 0.4)
+        z.flame = 1 + 0.24 * localAir.air * Math.exp(-3 * height)
+      }
+      const heating = z.flame * (0.062 + 0.24 / settings.speed)
+      z.water *= Math.exp(-seconds * drive * heating * 1.95)
+      z.temperature = clamp(z.temperature + seconds * drive * heating * (1 - 0.64 * z.water), 0, 1)
+      const flux = (0.56 + 0.51 * drive) * (0.81 + 0.38 * z.grain) * (1 - 0.84 * z.water)
+      z.fuel = Math.max(0, z.fuel - (seconds * rate * z.temperature * flux * z.flame) / 960)
       if (i >= zones.length * 0.23 && i <= zones.length * 0.77) {
         const lever = (4 * i * (zones.length - i)) / (zones.length * zones.length)
         const bending = (lever * length ** 2 * log.remaining) / 10
@@ -385,6 +381,7 @@ export function createStack(scene, random = Math.random, embers = null) {
       } else fit(log)
     }
     const supply = fuel()
+    if (!logs.size) peakLoad = 0
     if ((!embers || flamePower() > 0.08) && dt > 0 && elapsed >= nextPop && supply > 0.001) {
       const pop = spark()
       const rate =
@@ -420,19 +417,15 @@ export function createStack(scene, random = Math.random, embers = null) {
     canAdd,
     tick,
     fuel,
-    coalVapor: embers ? 0 : 1,
     get stage() {
       if (!embers || !logs.size) return
+      if (elapsed - lastLoad < 1.8) return 'Adding log'
       if (flamePower() > 0.08) return 'Burning'
-      if ([...logs].some((log) => log.carry)) return 'Adding log'
       if ([...logs].some((log) => log.temperature > 0.3)) return 'Heating'
       return 'Drying'
     },
     get capacity() {
-      if (embers && logs.size) {
-        const log = logs.values().next().value
-        return log.originalLength * log.radius ** 2
-      }
+      return embers ? peakLoad || 1 : undefined
     },
     get flamePower() {
       return flamePower()

@@ -143,9 +143,7 @@ export function createRenderer(canvas) {
       lag = flash = 0
     }
     const moved = model.update(stack, time)
-    const strength = glod
-      ? 0.12 + 0.003 * settings.draft + 0.42 * Math.max(0, stack.flamePower - 1)
-      : settings.intensity / 100
+    const strength = settings.intensity / 100
     if (changed || moved) fluid.feed(stack, changed, model.pieces)
     if (changed) {
       heatAge = burnAge = 0
@@ -178,7 +176,11 @@ export function createRenderer(canvas) {
     const { brightness } = settings
     const w = canvas.width,
       h = canvas.height
-    const resized = changed || w !== hearth.width || h !== hearth.height
+    const resized =
+      changed ||
+      w !== hearth.width ||
+      h !== hearth.height ||
+      (glod && !camera.quaternion.equals(glod.camera.quaternion))
     if (resized) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h

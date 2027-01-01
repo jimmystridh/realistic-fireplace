@@ -82,7 +82,7 @@ try {
   assert((await el('#fan').isVisible()) && (await el('#wood').isVisible()))
   await el('#adjust').click()
   const draft = el('input[name=draft]')
-  assert((await draft.isVisible()) && (await el('input[name=intensity]').isHidden()))
+  assert((await draft.isVisible()) && (await el('input[name=intensity]').isVisible()))
   await draft.focus()
   await key('ArrowRight')
   await key('Escape')
@@ -120,7 +120,9 @@ try {
   await page.waitForFunction(() => document.querySelector('#percent').textContent === '100%')
   assert.equal(await el('#add').getAttribute('aria-disabled'), 'true')
   await el('#fan').click()
-  await page.waitForFunction(() => document.querySelector('#add').textContent === 'Burning')
+  await page.waitForFunction(() =>
+    document.querySelector('#wood-status').textContent.startsWith('Burning'),
+  )
   await page.waitForFunction(() => parseInt(document.querySelector('#percent').textContent) < 99)
   let flamePixels = 0
   for (let retry = 0; retry < 8 && flamePixels < 80; retry++) {
@@ -130,6 +132,8 @@ try {
       if (burning[i] > 210 && burning[i + 1] > 85) flamePixels++
   }
   assert(flamePixels >= 80, 'expected flames above the new log')
+  await key('a')
+  await page.waitForFunction(() => document.querySelector('#add').textContent === 'Adding log')
   await el('#scene').click()
   await el('#scenes button').first().click()
   assert((await el('#wood').isVisible()) && (await el('#fan').isHidden()))
@@ -242,7 +246,10 @@ try {
   await phone.goto(pathToFileURL(process.cwd() + '/dist/index.html').href + '#glodbadd')
   const log = phone.locator('#quick-add')
   const fan = phone.locator('#fan')
-  for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+  ]) {
     await phone.setViewportSize(viewport)
     for (const button of [log, fan]) {
       const box = await button.boundingBox()
@@ -261,7 +268,10 @@ try {
   assert.equal(await log.innerText(), 'Add log')
   await log.tap()
   await phone.waitForSelector('#quick-add:disabled')
-  assert.match(await log.innerText(), /Adding log|Drying|Heating/)
+  assert.match(await log.innerText(), /Adding log|Grate full/)
+  await phone.waitForSelector('#quick-add:enabled')
+  await log.tap()
+  await phone.waitForSelector('#quick-add:disabled')
   await phone.tap('#wood')
   assert(await fan.isHidden())
   await phone.tap('#wood')

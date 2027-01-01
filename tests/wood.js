@@ -178,7 +178,7 @@ cycle(0, 0)
 cycle(1, 1)
 console.log('Log contacts, fracture, charcoal, burnout, manual and automatic loading passed')
 
-function emberBurn(fanning, draft) {
+function emberBurn(interval, draft) {
   function sequence() {
     let n = 1
     return () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -196,7 +196,7 @@ function emberBurn(fanning, draft) {
   const wet = log.zones.map((z) => z.water)
   let ignition = 0
   for (let i = 1; i <= 1100; i++) {
-    if (fanning && i % 40 === 0) bank.fan()
+    if (interval && i % interval === 0) bank.fan()
     step()
     if (i === 50) {
       assert(!log.carry && log.body.position.y < 0.55)
@@ -209,7 +209,7 @@ function emberBurn(fanning, draft) {
     }
   }
   assert(ignition > 5)
-  if (!fanning && draft === 65) {
+  if (!interval && draft === 65) {
     controls.speed = 30
     let broken = false
     for (let i = 0; i < 1200; i++) {
@@ -221,8 +221,52 @@ function emberBurn(fanning, draft) {
   }
   return ignition
 }
-const quiet = emberBurn(false, 65)
-const fanned = emberBurn(true, 65)
-const low = emberBurn(false, 0)
-assert(fanned < quiet && quiet < low)
-console.log('Glödbädd ignition in seconds, fanned, quiet and low draft', fanned, quiet, low)
+const quiet = emberBurn(0, 65)
+const fanned = emberBurn(40, 65)
+const rapid = emberBurn(2, 65)
+const low = emberBurn(0, 0)
+assert(rapid > quiet * 0.75 && rapid < fanned && fanned < quiet && quiet < low)
+console.log(
+  'Glödbädd ignition in seconds, rapid, occasional, quiet and low draft',
+  rapid,
+  fanned,
+  quiet,
+  low,
+)
+
+function checkStackOnCoals() {
+  let seed = 12
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const bank = createBank(random)
+  const stack = createStack(0, random, bank)
+  const settings = { speed: 1, auto: 1, draft: 65, intensity: 73 }
+  function advance(steps) {
+    for (let i = 0; i < steps; i++) {
+      bank.advance(0.1, 0.65)
+      stack.tick(0.1, settings)
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    assert(stack.add() && !stack.canAdd())
+    advance(21)
+    assert.equal(stack.logs.size, i + 1)
+    assert(Math.abs(stack.fuel() - stack.capacity) < 1e-6)
+  }
+  const capacity = stack.capacity
+  advance(900)
+  assert([...stack.logs].every((log) => log.zones.some((zone) => zone.flame >= 1)))
+  assert(stack.fuel() < capacity && stack.capacity === capacity)
+  assert(stack.add())
+  const fresh = [...stack.logs].at(-1)
+  advance(180)
+  assert(
+    fresh.zones.some((zone) => zone.flame > 0.2),
+    'a hot stack should ignite fresh wood sooner',
+  )
+  settings.speed = 30
+  advance(1300)
+  assert(!stack.logs.size && !stack.cinders.size && stack.canAdd())
+  assert(stack.add() && stack.capacity < capacity)
+}
+checkStackOnCoals()
+console.log('Stacked logs, heat transfer, combined fuel, burnout and reloading passed')

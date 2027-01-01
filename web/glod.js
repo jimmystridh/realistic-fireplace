@@ -96,14 +96,15 @@ export function createBank(random) {
 function charcoal(random) {
   const pieces = []
   function chunk(x, y, z, r) {
-    const geo = new T.BoxGeometry(2, 2, 2, 6, 6, 6)
+    const cuts = r < 0.08 ? 3 : 7
+    const geo = new T.BoxGeometry(2, 2, 2, cuts, cuts, cuts)
     const points = geo.attributes.position
     const seed = random()
     geo.setAttribute('seed', new T.BufferAttribute(new Float32Array(points.count).fill(seed), 1))
     const local = points.clone()
     geo.setAttribute('wood', local)
     const phase = seed * 46
-    const length = r * (0.94 + random() ** 2 * 1.87)
+    const length = r * (0.9 + random() ** 2 * 1.73)
     const height = r * (0.34 + 0.49 * random())
     const width = r * (0.54 + 0.54 * random())
     const n = 2.65 + random() * 3.5
@@ -118,7 +119,9 @@ function charcoal(random) {
         (1 +
           0.082 * Math.sin(4 * a + 2 * c + phase) * Math.cos(3 * b - phase) +
           0.048 * Math.cos(8 * c - 5 * a + phase) +
-          0.08 * a * b)
+          0.14 * a * b +
+          0.054 * Math.sin(13 * a + phase) * Math.cos(10 * c - 4 * b) +
+          0.13 * a * Math.sin(phase))
       const u = length * a * chip,
         v = height * (b * chip + 0.16 * Math.sin(3 * a + phase)),
         w = width * (c * chip + 0.15 * a * a)
@@ -135,7 +138,14 @@ function charcoal(random) {
       .rotateZ((random() - 0.5) * 1.5)
       .rotateX((random() - 0.5) * 1.9)
       .rotateY(random() * Math.PI)
-    geo.translate(x, y, z)
+    geo.computeBoundingBox()
+    const { min, max } = geo.boundingBox
+    const base = -0.22 + 0.18 * Math.exp(-0.8 * (z + 0.44) ** 2 - 0.18 * x * x)
+    geo.translate(
+      T.MathUtils.clamp(x, -2.68 - min.x, 2.68 - max.x),
+      Math.min(y, base - min.y + 0.17),
+      z,
+    )
     pieces.push(geo)
   }
   for (let layer = 0; layer < 3; layer++) {
@@ -143,7 +153,10 @@ function charcoal(random) {
     for (let z = -1.62; z <= 1.62; z += step)
       for (let x = -2.54; x < 2.55; x += step) {
         if (layer === 2 && random() < 0.31) continue
-        const rise = 0.048 * Math.sin(4 * x + z * 2) + 0.04 * Math.sin(z * 6 - x)
+        const rise =
+          0.065 * Math.sin(4 * x + z * 2) +
+          0.04 * Math.sin(z * 6 - x) +
+          0.24 * Math.exp(-0.88 * (z + 0.44) ** 2 - 0.18 * x * x)
         chunk(
           x + step * (random() - 0.5),
           layer * 0.104 - 0.145 + rise + 0.07 * random() - 0.095 * Math.max(0, z - 0.65),
@@ -152,24 +165,45 @@ function charcoal(random) {
         )
       }
   }
-  function slab(w, h, d, x, y, z) {
+  for (let i = 0; i < 620; i++) {
+    const x = (random() - 0.5) * 5.29
+    const z = 1.27 + 0.58 * random() + 0.072 * Math.sin(4 * x)
+    const r = 0.024 + 0.078 * random() ** 2
+    chunk(x, -0.218 + 0.21 * (1.9 - z) + 0.34 * r, z, r)
+  }
+  // Small chips trail off across the ash in front of the bank.
+  for (let i = 0; i < 320; i++) {
+    const r = 0.009 + 0.062 * random() ** 3
+    chunk((random() - 0.5) * 5.23, -0.22 + 0.25 * r, 1.65 + 0.78 * random() ** 3, r)
+  }
+  function slab(w, h, d, x, y, z, material = -1) {
     const geo = new T.BoxGeometry(w, h, d).translate(x, y, z)
     const points = geo.attributes.position
-    geo.setAttribute('seed', new T.BufferAttribute(new Float32Array(points.count).fill(-1), 1))
+    geo.setAttribute(
+      'seed',
+      new T.BufferAttribute(new Float32Array(points.count).fill(material), 1),
+    )
     geo.setAttribute('wood', points.clone())
     pieces.push(geo)
   }
-  slab(6, 0.2, 8, 0, -0.32, 1.9)
+  slab(6, 0.2, 4.65, 0, -0.32, 0.225)
   slab(6, 5, 0.2, 0, 2.25, -1.96)
-  for (const sign of [-1, 1]) slab(0.55, 5, 7, sign * 2.96, 2.25, 1.5)
+  for (const sign of [-1, 1]) {
+    slab(0.55, 5, 4.55, sign * 2.96, 2.25, 0.25)
+    slab(1.6, 5, 0.25, sign * 3.48, 2.2, 2.5, -2)
+    slab(0.078, 5, 0.095, sign * 2.702, 2.2, 2.65, -2)
+  }
+  slab(7, 0.47, 0.72, 0, -0.415, 2.78, -2)
+  slab(7, 0.047, 0.046, 0, -0.173, 2.51, -2)
+  slab(7, 0.028, 0.052, 0, -0.198, 3.14, -2)
   return mergeGeometries(pieces)
 }
 
 export function createGlod(renderer, grain, pass) {
   const bank = createBank(Math.random)
   const camera = new T.PerspectiveCamera(20, 1, 0.1, 18)
-  camera.position.set(0, 7.52, 9.95)
-  camera.lookAt(0, 0.17, 0)
+  camera.position.set(0.06, 2.06, 10.1)
+  camera.lookAt(0, 0.5, 0)
   const bed = new T.Mesh(
     charcoal(randomGenerator(678)),
     new T.ShaderMaterial({
@@ -206,7 +240,7 @@ export function createGlod(renderer, grain, pass) {
     if (w !== relief.width || h !== relief.height) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
-      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(0.307 / Math.max(1.02, camera.aspect)))
+      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(0.381 / Math.max(1.32, camera.aspect)))
       camera.updateProjectionMatrix()
       relief.setSize(w, h)
       lit.setSize(w, h)
